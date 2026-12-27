@@ -529,6 +529,16 @@ JENIS = {
 }
 
 
+def _versi(pdf):
+    """Nomor versi form ("ver 26.07.16" / "rev.26.07.02"). Huruf dibaca sesuai urutan asli
+    karena pada sebagian cerapan tulisannya diputar tegak."""
+    versi = set()
+    for h in pdf.pages:
+        teks = "".join(c["text"] for c in h.chars if not _putih(c["non_stroking_color"]))
+        versi.update(re.findall(r"(?i)(?:ver|rev)[ .:]*(\d\d\.\d\d\.\d\d)", teks))
+    return sorted(versi)
+
+
 def baca(pdf):
     hal = [_bersih(h) for h in pdf.pages]
     teks_hal = [h.extract_text() or "" for h in hal]
@@ -538,6 +548,6 @@ def baca(pdf):
         if all(re.search(p, teks) for p in penanda):
             tabel = [t for h in hal for t in h.extract_tables()] if nama in ("anak_timbangan", "stopwatch") else []
             # data kepala diambil dari halaman pertama; hasil bisa tersebar di beberapa halaman
-            hasil.update(fungsi(hal, tabel, teks), jenis=nama)
+            hasil.update(fungsi(hal, tabel, teks), jenis=nama, versi=_versi(pdf))
             break
     return hasil

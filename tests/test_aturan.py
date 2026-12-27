@@ -16,7 +16,7 @@ CP = {"jenis": "anak_timbangan", "order": "26.001-01.01", "teks": "", "nama": "A
       "tanggal": "1/5/2026", "lokasi": "Lab Massa", "suhu": "20.0 ± 1.0", "lembap": "50.0 ± 3.0",
       "standar": "F1 (NS: 12345)", "metode": "OIML R 111-1 (2004)", "telusur": "SI melalui BSML Regional II",
       "teknisi": ["Budi Santoso, S.T."], "penyelia": "Sari Dewi", "koef": "", "standar_id": ["12345"],
-      "standar_kelas": "F1", "k": {"2"}, "jumlah_titik": 1,
+      "standar_kelas": "F1", "k": {"2"}, "jumlah_titik": 1, "versi": ["26.11.17"],
       "pengesahan": [{"hal": 1, "orang": [
           {"peran": "penguji", "nama": "Budi", "ketemu": True, "paraf": True, "tanggal": "06 Januari 2026"},
           {"peran": "penyelia", "nama": "Sari", "ketemu": True, "paraf": True, "tanggal": "08 January 2026"}]}],

@@ -5,7 +5,7 @@ import os
 import re
 from pathlib import Path
 
-from .alat import masa_berlaku
+from .alat import cek_versi, masa_berlaku
 from .cerapan import JENIS
 from .tanggal_bebas import kandidat, urutan
 from .util import angka, kunci, rapi, semua_angka, tanggal, tulis_tanggal
@@ -21,7 +21,7 @@ NAMA_POIN = [
     "Nomor Sertifikat", "Tanggal Tanda Tangan", "Logo KAN", "Huruf Merah", "Ejaan",
     "Paraf Penguji", "Paraf Penyelia", "Urutan Tanggal Pengujian dan Paraf",
     "SK: Nomor Sub Order", "SK: Nama Pemilik", "SK: Alamat Pemilik", "SK: Nama Alat", "SK: Merek",
-    "SK: Nomor Seri", "SK: Keterangan Rusak/Batal",
+    "SK: Nomor Seri", "SK: Keterangan Rusak/Batal", "Versi Cerapan",
 ]
 
 PAKAI_KAN = r"caliper|jangka sorong|anak timbangan.*\b(f1|f2|m1|m2)\b|bejana ukur|gelas ukur|labu ukur|th?ermometer(?!hygro)"
@@ -360,6 +360,11 @@ def periksa(sub, ko, cp, ks):
         hasil += _pengesahan(c, tgl)
     else:
         hasil += [_baris(no, CEK, catatan="Cerapan belum diunggah atau templatnya belum ada.") for no in (33, 34, 35)]
+    def versi():
+        sesuai, catatan = cek_versi(c["jenis"], c.get("versi", []))
+        return _baris(43, OK if sesuai else CEK, cp=", ".join(f"ver {v}" for v in c.get("versi", [])),
+                      catatan=catatan)
+    dari_cp(43, versi)
     return hasil
 
 

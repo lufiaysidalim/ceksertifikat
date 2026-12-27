@@ -13,21 +13,60 @@ BAWAAN = [
 ]
 
 
-# Versi cerapan yang sudah dipakai menyusun database pemeriksaan (tulisan "ver"/"rev" di cerapan).
-# Berlaku untuk semua kelas. Nama alat yang tidak ada di sini = belum ada di database.
-VERSI_CERAPAN = {
-    "mass comparator": "26.01.07", "anak timbangan": "26.11.17", "timbangan": "26.06.10",
-    "bejana ukur": "26.07.16", "gelas ukur": "26.01.26", "labu ukur": "26.01.26",
-    "thermohygro": "-",  # cerapannya tidak mencantumkan versi
-    "komparator sidang": "26.06.10", "mistar baja": "26.06.10", "tongkat ukur": "26.06.10",
-    "bourje": "26.06.10", "salib ukur": "26.06.10",
-    "stopwatch": "26.06.10", "termometer": "26.07.02",
+# Versi cerapan per form yang dipakai menyusun database pemeriksaan (tulisan "ver"/"rev" di cerapan),
+# urut dari TERLAMA ke TERBARU. Saat ada versi baru, TAMBAHKAN di belakang: versi lama jangan dihapus.
+# Daftar kosong = form ada di database tetapi tidak mencantumkan nomor versi.
+VERSI_DATABASE = {
+    "mass_comparator": ["26.01.07"], "anak_timbangan": ["26.11.17"], "timbangan": ["26.06.10"],
+    "bejana": ["26.07.16"], "gelas_ukur": ["26.01.26"], "tongkat": ["26.06.10"], "salib": ["26.06.10"],
+    "stopwatch": ["26.06.10"], "termometer": ["26.07.02"], "thermohygro": [],
 }
+# nama alat di daftar -> form cerapannya (yang tidak tercantum = belum ada di database)
+FORM = {
+    "mass comparator": "mass_comparator", "anak timbangan": "anak_timbangan", "timbangan": "timbangan",
+    "bejana ukur": "bejana", "gelas ukur": "gelas_ukur", "labu ukur": "gelas_ukur",
+    "komparator sidang": "tongkat", "mistar baja": "tongkat", "tongkat ukur": "tongkat",
+    "bourje": "salib", "salib ukur": "salib", "stopwatch": "stopwatch", "termometer": "termometer",
+    "thermohygro": "thermohygro",
+}
+
+
+def _terbaru(nama):
+    """Versi terbaru untuk ditampilkan: nomor, "-" (tanpa nomor versi), atau "" (belum ada)."""
+    if nama not in FORM:
+        return ""
+    versi = VERSI_DATABASE[FORM[nama]]
+    return versi[-1] if versi else "-"
+
+
+def cek_versi(form, versi):
+    """Bandingkan nomor versi di cerapan dengan database. Mengembalikan (sesuai, catatan)."""
+    db = VERSI_DATABASE.get(form, [])
+    if not db:
+        if versi:
+            return False, f"Database form ini belum punya nomor versi, cerapan menulis ver {', '.join(versi)}."
+        return True, "Form ini tidak mencantumkan nomor versi."
+    terbaru = f"ver {db[-1]}"
+    if not versi:
+        return False, f"Nomor versi tidak terbaca di cerapan. Database: {terbaru}."
+    if len(versi) > 1:
+        return False, f"Cerapan memuat beberapa nomor versi ({', '.join(versi)}). Database: {terbaru}."
+    v = versi[0]  # format tahun.bulan.tanggal (26.07.16), jadi bisa dibandingkan sebagai teks
+    if v == db[-1]:
+        return True, ""
+    if v in db:
+        return False, f"Versi lama yang masih tersimpan di database. Versi terbaru: {terbaru}."
+    if v > db[-1]:
+        return False, (f"LEBIH BARU daripada database ({terbaru}). Posisi data mungkin berubah: periksa manual "
+                       "dan kirim contoh cerapan ini untuk dijadikan database baru.")
+    if v < db[0]:
+        return False, f"LEBIH LAMA daripada database dan versinya tidak tersimpan. Database: {terbaru}."
+    return False, f"TIDAK SESUAI: versi ini tidak ada di database. Versi terbaru: {terbaru}."
 
 
 def daftar():
     """Daftar tetap: hanya berubah lewat kode (BAWAAN di atas), tidak bisa diubah dari aplikasi."""
-    return [{"nama": n, "kelas": k, "tahun": t, "versi": VERSI_CERAPAN.get(n, "")}
+    return [{"nama": n, "kelas": k, "tahun": t, "versi": _terbaru(n)}
             for n, k, t in BAWAAN]
 
 

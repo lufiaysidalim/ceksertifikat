@@ -35,3 +35,4 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.012: templat cerapan thermohygrometer; labu ukur memakai templat gelas ukur.
 - v b0.013: kolom "Database Pemeriksaan"; peringatan bila folder pemeriksa di GitHub masih versi lama.
 - v b0.014: versi database bejana ukur 26.07.16; gelas ukur dan labu ukur 26.01.26.
+- v b0.015: pemeriksaan 43 (versi cerapan dibandingkan dengan database, `VERSI_DATABASE` di `pemeriksa/alat.py`).
