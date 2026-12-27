@@ -23,7 +23,7 @@ VERSI_DATABASE = {
     "bejana": ["26.01.26", "26.07.16"], "gelas_ukur": ["26.01.26"], "tongkat": ["26.01.01", "26.06.10"], "salib": ["26.06.10"],
     "jangka_sorong": ["26.06.10"], "bourje": ["26.01.01"], "neraca": ["26.01.05"],
     "bidur": ["26.06.10"], "bath": ["26.01.06"],
-    "stopwatch": ["26.06.10"], "termometer": ["26.07.02"], "thermohygro": ["26.01.06"],
+    "stopwatch": ["26.06.10"], "termometer_gelas": ["26.01.06"], "termometer": ["26.07.02"], "thermohygro": ["26.01.06"],
 }
 # nama alat di daftar -> form cerapannya (yang tidak tercantum = belum ada di database)
 FORM = {

@@ -44,7 +44,7 @@ def baca_kartu_order(f):
     semua = "\n".join(teks)
     ko = {
         "order": _cari(r"Nomer Order\s*:\s*(V?[\d.]+-\d+)", semua),
-        "tgl_order": _cari(r"Tanggal Order\s*:\s*(\S+)", semua),
+        "tgl_order": _cari(r"Tanggal Order\s*:\s*(\d{1,2}[- ][A-Za-z]+[- ]\d{2,4}|\S+)", semua),
         "pesanan": _cari(r"No\. Pesanan\s*:\s*(\w+)", semua),
         "alat": {},
     }

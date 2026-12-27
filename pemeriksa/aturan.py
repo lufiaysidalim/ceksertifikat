@@ -22,9 +22,9 @@ NAMA_POIN = [
     "Metode", "Telusuran", "Hasil Pengujian", "Ketidakpastian", "Data Lain (faktor k)",
     "Nomor Sertifikat", "Tanggal Tanda Tangan", "Logo KAN", "Huruf Merah", "Ejaan",
     "Paraf Penguji", "Paraf Penyelia", "Urutan Tanggal Pengujian dan Paraf",
-    "SK: Nomor Sub Order", "SK: Nama Pemilik", "SK: Alamat Pemilik", "SK: Nama Alat", "SK: Merek",
-    "SK: Nomor Seri", "SK: Keterangan Rusak/Batal", "Versi Cerapan",
-    "SK: Kapasitas / Daya Baca", "SK: Hasil Pengujian", "SK: Tanggal dan Nomor Surat", "SK: Ejaan",
+    "Versi Cerapan", "SK: Nomor Sub Order", "SK: Nama Alat", "SK: Merek",
+    "SK: Nomor Seri", "SK: Keterangan Rusak/Batal",
+    "SK: Kapasitas / Daya Baca", "SK: Hasil Pengujian", "SK: Ketidakpastian", "SK: Tanggal dan Nomor Surat", "SK: Ejaan",
     "SK: Dasar Keputusan",
 ]
 
@@ -147,10 +147,10 @@ def periksa_cerapan(sub, ko, c):
     """Sub order yang hanya punya surat keterangan: paraf, urutan tanggal, dan versi cerapan."""
     if not c or not c.get("jenis"):
         return [_baris(no, CEK, catatan="Templat cerapan ini belum ada; cek paraf dan versi secara manual.")
-                for no in (33, 34, 35, 43)]
+                for no in (33, 34, 35, 36)]
     hasil = _pengesahan(c, tanggal(ko.get("tgl_order", "")))
     sesuai, catatan = cek_versi(c["jenis"], c.get("versi", []))
-    hasil.append(_baris(43, OK if sesuai else CEK, cp=", ".join(f"ver {v}" for v in c.get("versi", [])), catatan=catatan))
+    hasil.append(_baris(36, OK if sesuai else CEK, cp=", ".join(f"ver {v}" for v in c.get("versi", [])), catatan=catatan))
     return hasil
 
 
@@ -441,9 +441,9 @@ def periksa(sub, ko, cp, ks):
         hasil += [_baris(no, CEK, catatan="Cerapan belum diunggah atau templatnya belum ada.") for no in (33, 34, 35)]
     def versi():
         sesuai, catatan = cek_versi(c["jenis"], c.get("versi", []))
-        return _baris(43, OK if sesuai else CEK, cp=", ".join(f"ver {v}" for v in c.get("versi", [])),
+        return _baris(36, OK if sesuai else CEK, cp=", ".join(f"ver {v}" for v in c.get("versi", [])),
                       catatan=catatan)
-    dari_cp(43, versi)
+    dari_cp(36, versi)
     _cek_tahun(hasil, sub, c if ada_cp else {}, ks)
     return hasil
 
@@ -569,7 +569,8 @@ def _kelas_berulang(tabel):
 
 def _hasil(titik, jenis, no, satuan, ks):
     """25: nilai hasil uji, 26: ketidakpastian. Catatan hanya memuat yang tidak sesuai."""
-    daftar = [t for t in titik if t[0] == jenis]
+    # titik yang tidak diuji: kosong di cerapan dan "-" di sertifikat
+    daftar = [t for t in titik if t[0] == jenis and not (t[2] is None and str(t[3] or "").strip() in ("", "-"))]
     if not daftar:
         return _baris(no, CEK, catatan="Tabel hasil tidak terbaca. Periksa manual.")
     beda, potong = [], []

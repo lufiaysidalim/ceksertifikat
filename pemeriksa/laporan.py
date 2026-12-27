@@ -116,7 +116,7 @@ def buat_pdf(order, data, masalah, waktu=None):
     for sub, baris in data.items():
         isi.append(PageBreak())
         judul = Paragraph(f"Sub order {escape(sub)}", gaya["Heading2"])
-        rows = [[p(x) for x in ("No", "Poin", "", "Kartu order", "Cerapan", "Sertifikat", "Catatan")]]
+        rows = [[p(x) for x in ("No", "Poin", "", "Kartu order", "Cerapan", "Sertifikat / SK", "Catatan")]]
         def ringkas_teks(b, v):
             # Teks panjang yang sudah sesuai dipotong agar muat satu lembar.
             v = str(v)
@@ -128,14 +128,15 @@ def buat_pdf(order, data, masalah, waktu=None):
         for b in siapkan(baris):
             sel = {k: stabilo(b["sorot"][k], b["status"]) if k in b.get("sorot", {}) else ringkas_teks(b, b[k])
                    for k in ("ko", "cp", "ks")}
-            if b["no"] == 25 and b.get("tabel"):
+            if b["no"] in (25, 43) and b.get("tabel"):
                 data_uji = b["tabel"]
                 sel["cp"], sel["ks"] = tabel_uji(data_uji, "cp"), tabel_uji(data_uji, "ks")
-            elif b["no"] == 26 and data_uji:  # satu sel dengan baris 25
+            elif b["no"] in (26, 44) and data_uji:  # satu sel dengan baris hasil pengujian
                 i = len(rows)
                 gabung += [("SPAN", (4, i - 1), (4, i)), ("SPAN", (5, i - 1), (5, i)),
                            ("BACKGROUND", (4, i - 1), (5, i), colors.white)]
                 sel["cp"] = sel["ks"] = ""
+                data_uji = None
             rows.append([p(b["no"]), p(b["poin"]), tanda(b["status"]), sel["ko"], sel["cp"], sel["ks"],
                          p(b["catatan"])])
         lembar = [judul, tabel(rows, (8, 27, 10, 45, 62, 62, 53), [b["status"] for b in baris], gabung)]

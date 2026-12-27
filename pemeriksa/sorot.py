@@ -206,11 +206,12 @@ def siapkan(baris):
     hasil = [dict(b) for b in baris]
     status = {b["no"]: b["status"] for b in hasil}
     for b in hasil:
-        if b["no"] in (25, 26):
+        if b["no"] in (25, 26, 43, 44):
             if b.get("tabel"):
-                b["tabel"] = [dict(r, s=r["s"] if status.get(25) in TEMUAN else "",
-                                   s_kelas=r["s_kelas"] if status.get(25) in TEMUAN else "",
-                                   s_u=r["s_u"] if status.get(26) in TEMUAN else "") for r in b["tabel"]]
+                utama = 25 if b["no"] < 30 else 43  # tabel disimpan di baris hasil pengujian
+                b["tabel"] = [dict(r, s=r["s"] if status.get(utama) in TEMUAN else "",
+                                   s_kelas=r["s_kelas"] if status.get(utama) in TEMUAN else "",
+                                   s_u=r["s_u"] if status.get(utama + 1) in TEMUAN else "") for r in b["tabel"]]
                 b["sisi_cp"], b["sisi_ks"] = susunan(b["tabel"], "cp"), susunan(b["tabel"], "ks")
         elif b["status"] in TEMUAN:
             b["sorot"] = {k: potong(str(b[k]), r) for k, r in _rentang(b).items() if r}

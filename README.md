@@ -47,3 +47,6 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.024: database ditambah jangka sorong, bourje, labu ukur, neraca, anak timbangan bidur, low/high temperature calibration bath, dan surat keterangan gelas ukur.
 - v b0.025: surat keterangan dicocokkan dengan cerapan (nomor order, merek, seri, kapasitas, hasil pengujian, tanggal, ejaan, dasar keputusan); paraf cerapan bejana dan termometer digital terbaca; cerapan bejana volumetrik terbaca.
 - v b0.026: versi cerapan thermohygro = 26.01.06.
+- v b0.027: poin SK Nama Pemilik dan Alamat Pemilik dihapus; nomor diurutkan ulang (36 Versi Cerapan, 37-46 SK).
+- v b0.028: surat keterangan: hasil pengujian dan ketidakpastian digabung dalam tabel (43-44); tanggal, ejaan, dasar keputusan menjadi 45-47.
+- v b0.029: timbangan elektronik (desimal koma, tanpa imbuh, tare, eksentrisitas, repeatability, paraf), jangka sorong titik tak diuji, termometer gelas, kartu order tanggal "02 April 2026".

@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.026";
+const VERSI = "b0.029";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -69,15 +69,16 @@ const tabelUji = (kelompok) => (kelompok.length ? kelompok.flatMap(([nama, kepal
 ]) : "-");
 
 function tabelPeriksa(baris) {
-  const uji = baris.find((b) => b.no === 25)?.tabel;
-  const gabung = uji && baris.some((b) => b.no === 26);
+  // hasil pengujian + ketidakpastian: 25-26 (sertifikat) dan 43-44 (surat keterangan)
+  const punyaTabel = (no) => Boolean(baris.find((b) => b.no === no)?.tabel);
+  const gabungan = (no) => (no === 26 || no === 44) && punyaTabel(no - 1);
   return el("div", { class: "gulung" }, el("table", { class: "periksa" },
-    el("tr", {}, ["No", "Poin", "Hasil", "Catatan", "Kartu order", "Cerapan", "Sertifikat"].map((k) => el("th", {}, k))),
+    el("tr", {}, ["No", "Poin", "Hasil", "Catatan", "Kartu order", "Cerapan", "Sertifikat / SK"].map((k) => el("th", {}, k))),
     baris.map((b) => {
       let sel;
-      if (uji && b.no === 25) {  // cerapan dan sertifikat baris 25-26 digabung, berisi tabel hasil
-        sel = [b.sisi_cp, b.sisi_ks].map((k) => el("td", { class: "hasil-uji", rowSpan: gabung ? 2 : 1 }, ...[tabelUji(k)].flat().filter(Boolean)));
-      } else sel = gabung && b.no === 26 ? [] : [el("td", {}, sorot(b, "cp")), el("td", {}, sorot(b, "ks"))];
+      if ((b.no === 25 || b.no === 43) && punyaTabel(b.no)) {  // kedua baris digabung, berisi tabel hasil
+        sel = [b.sisi_cp, b.sisi_ks].map((k) => el("td", { class: "hasil-uji", rowSpan: baris.some((x) => x.no === b.no + 1) ? 2 : 1 }, ...[tabelUji(k)].flat().filter(Boolean)));
+      } else sel = gabungan(b.no) ? [] : [el("td", {}, sorot(b, "cp")), el("td", {}, sorot(b, "ks"))];
       return el("tr", { class: b.status }, el("td", {}, String(b.no)), el("td", {}, b.poin), el("td", {}, IKON[b.status]),
         el("td", { class: "catatan" }, b.catatan), el("td", {}, sorot(b, "ko")), ...sel);
     })));

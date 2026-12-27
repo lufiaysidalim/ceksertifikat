@@ -15,6 +15,9 @@ def test_tahun_order_kalimat_titik_gagal_dan_bulan_nomor():
     ko = {"order": "26.157-11", "alat": {10: {"nama": "Tongkat Duga", "merek": "MDH", "seri": "625"}}}
     cp = {"teks": CP, "tanggal": "18 November 2026", "order": "26.157-11.10"}
     b = {x["no"]: x for x in surat.periksa("26.157-11.10", ko, [("sk.pdf", s)], cp)}
-    assert b[36]["status"] == "BEDA" and b[37]["status"] == b[38]["status"] == "NA"
-    assert b[45]["status"] == "BEDA" and "FAIL di cerapan 1000 mm" in b[45]["catatan"]
-    assert b[46]["status"] == "BEDA" and "Bulan/tahun" in b[46]["catatan"]
+    assert b[37]["status"] == "BEDA" and not any("Pemilik" in x["poin"] for x in b.values())
+    assert b[43]["status"] == "BEDA" and "FAIL di cerapan 1000 mm" in b[43]["catatan"]
+    assert b[45]["status"] == "BEDA" and "Bulan/tahun" in b[45]["catatan"]
+    baris = b[43]["tabel"]
+    assert [r["titik"] for r in baris] == ["0 - 750 mm", "0 - 1000 mm"]
+    assert baris[1]["ks"] == "-2,75 (Tidak Memenuhi)" and baris[1]["u_ks"] == "-"
