@@ -388,7 +388,9 @@ def baca_timbangan(hal, tabel, teks):
     sebelum, _, sesudah = teks.partition("TARE I ")
     hasil = {"Weighing": _baris_uji_timbangan(pola, sebelum), "Tare": _baris_uji_timbangan(pola, sesudah)}
     bagian = teks.partition("EKSENTRISITAS")[2].partition("TARE WEIGHING")[0]
+    koma = re.findall(r"(?m)^([1-5]) (?:\d+(?:,\d+)? ){1,2}0,\d{1,3} (-?\d+,\d{2,4}) ", bagian)
     hasil["Eccentricity"] = re.findall(r"(?m)^([1-5]) (?:[\d.]+ ){1,2}0\.\d{3} (-?\d\.\d{3}) ", bagian) or \
+        (koma if len(koma) >= 3 else []) or \
         re.findall(r"(?m)^([1-5]) (?:[\d.,]+ ){1,3}?(-?\d+\.\d\d|-?\d+,\d{4})(?= |$)", bagian)
     hasil["Zero"], hasil["TareSet"] = _nol_tare(teks)
     ulang = teks.partition("REPEATABILITY")[2].partition("ACCURACY")[0]
@@ -407,7 +409,8 @@ def baca_timbangan(hal, tabel, teks):
         standar=std, standar_id=re.findall(r"\d{5,}", std), standar_kelas=_cari(r"Kelas (\w+)", std),
         metode=_cari(r"Metode (OIML.*)", teks) + " " + _cari(r"(Kep Dirjen.*)", teks),
         telusur=_cari(r"Ketelusuran (.*)", teks),
-        teknisi=[rapi(tek[1])] if tek else [], penyelia=rapi(tek[2]).strip(" ,") if tek else "", hasil=hasil)
+        teknisi=[rapi(tek[1])] if tek else [], penyelia=re.sub(r"\s+(?:\d{1,2} )?(?:Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|"
+                        r"November|Desember) \d{4}.*$", "", rapi(tek[2])).strip(" ,") if tek else "", hasil=hasil)
 
 
 def _nol_tare(teks):
@@ -574,13 +577,13 @@ def baca_bejana(hal, tabel, teks):
     seri = re.findall(r"No\. Seri : (\S+)", standar) + re.findall(r"(?m)^No\. Seri : (\d{8})", teks)
     if "VOLUMETRIK" in teks:  # tata letak dua kolom: ambil nomor alat standar langsung dari polanya
         seri = [x for x in re.findall(r"\bATM \d+|\bI\.\d{5}\b|(?<![\d.,-])\b(?!44690|44695|44698)\d{7}\b", teks)]
-    seri = list(dict.fromkeys(seri))
+    seri = [x for x in dict.fromkeys(seri) if x != "-"]
     return _dasar(
         teks, nama="Bejana Ukur", merek=_cari(r"Merek / Buatan : (.*?) Suhu Acuan", teks),
-        model=_cari(r"Model / Tipe : (.*?) Bahan", teks), seri=_cari(r"No\. Seri : (\S+) Koefisien", teks),
+        model=_cari(r"Model / Tipe : (.*?) Bahan", teks), seri=_cari(r"No\. Seri : (.*?) Koefisien", teks),
         bahan=_cari(r"Bahan : (.*)", teks), koef=_cari(r"Koefisien Muai Kubik : (\S+)", teks),
         kelas=_cari(r"Kelas : (\w+)", teks),
-        nominal=_cari(r"Volume Nominal : (\d+ L)", teks) + " / " + _cari(r"Skala Terkecil : (\d+ [Mm][Ll])", teks),
+        nominal=_cari(r"Volume Nominal : (\d+ L)", teks) + " / " + _cari(r"Skala Terkecil : (\d+(?:[.,]\d+)? [Mm][Ll])", teks),
         tanggal=_cari(r"Tanggal Verifikasi : (\d+ \w+ \d{4})", teks), lokasi=_cari(r"Lokasi : (.*)", teks),
         suhu=_cari(r"Suhu \( ([\d.,]+ ?± ?[\d.,]+)", teks), lembap=_cari(r"Kelemba[bp]an \( ([\d.,]+ ?± ?[\d.,]+)", teks),
         standar="No. Seri " + ", ".join(seri), standar_id=seri,

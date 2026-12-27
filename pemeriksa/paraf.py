@@ -28,6 +28,9 @@ def _coretan(hal):
         if (miring or lengkung) and c["width"] < 260 and c["height"] < 130:  # garis tabel selalu lurus
             hasil.append((c["x0"], c["top"], c["x1"], c["bottom"]))
     hasil += [(a["x0"], a["top"], a["x1"], a["bottom"]) for j, a in _anotasi(hal) if j in ("Ink", "Stamp")]
+    # paraf yang ditempel sebagai huruf bergaya tulisan tangan
+    hasil += [(c["x0"], c["top"], c["x1"], c["bottom"]) for c in hal.chars
+              if re.search(r"(?i)cursive|script|signature|handwrit", c.get("fontname", ""))]
     return hasil
 
 

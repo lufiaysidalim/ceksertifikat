@@ -219,6 +219,15 @@ def baca_bidur(hal, tabel, teks):
     massa = angka(_cari(r"Massa Nominal (\d+) g", teks))
     u = _cari(r"± (\d+\.\d+)", teks)
     ganda = sorted({s for s, _ in hasil if sum(x == s for x, _ in hasil) > 1})
+    teknisi = _cari(r"TEKNISI ?(.*?) PENYELIA", teks)
+    penyelia = _cari(r"\d\d/\d\d/\d{4} (.*?) \d\d/\d\d/\d{4}", teks)
+    if not (teknisi and penyelia):
+        # nama terpotong tepi kolom: urutan teks asli PDF masih menyimpannya utuh, satu nama per baris
+        asli = hal[0].extract_text(use_text_flow=True) or ""
+        pola = r"(?m)^([A-Z][a-z]+(?: [A-Z][a-z]+)+, [A-Z]\.[\w.]*(?:, ?M\.\w+\.)?) *$"
+        bawah = asli.partition("PENYELIA\n")[2]
+        penyelia = penyelia or _cari(pola, bawah)
+        teknisi = teknisi or next((x for x in re.findall(pola, asli) if x != penyelia), "")
     return _dasar(
         teks, nama="Anak Timbangan", merek=_cari(r"Merek (.*)", teks), model=None,
         seri=_cari(r"No\. Seri (\S+)", teks), kelas=_cari(r"Kelas/MPE (\w+) /", teks),
@@ -228,8 +237,7 @@ def baca_bidur(hal, tabel, teks):
         standar_id=re.findall(r"\d{5,}", standar), standar_kelas=_cari(r"Kelas ([EFM]\d)", standar),
         metode=_cari(r"Metode (Kep.*)", teks) + " " + _cari(r"(OIML.*)", teks),
         telusur=_cari(r"Ketelusuran (.*)", teks),
-        teknisi=[_cari(r"TEKNISI ?(.*?) PENYELIA", teks)],
-        penyelia=_cari(r"\d\d/\d\d/\d{4} (.*?) \d\d/\d\d/\d{4}", teks),
+        teknisi=[teknisi], penyelia=penyelia,
         hasil=hasil, u=_no(u) if u else None, jumlah_titik=len(hasil), seri_ganda=ganda)
 
 

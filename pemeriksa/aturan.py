@@ -127,7 +127,22 @@ def _nama(s):
     """Samakan sebutan alat yang berbeda."""
     s = kunci(re.sub(r" Kelas \w+| Ketelitian.*", "", s))
     s = s.replace("thermometer", "termometer").replace("tongkat duga silinder pejal", "tongkat ukur")
+    # sebutan di kartu order yang artinya sama dengan nama di cerapan dan sertifikat
+    if re.search(r"meter presisi|komparator(?! massa)", s):
+        return "komparator sidang"
+    if re.search(r"caliper|kaliper|jangka sorong", s):
+        return "jangka sorong"
     return "termometer digital" if s == "termometer" else s
+
+
+def _jenis_dari_nama(alat, lain):
+    """KO "Caliper Digital" (model kosong) sama dengan model "Digital" di cerapan dan sertifikat."""
+    if _nama(alat["nama"]) != "jangka sorong":
+        return False
+    jenis = lambda v: {x.lower() for x in re.findall(JENIS_TAMPILAN, v)}
+    di_ko = jenis(f'{alat["nama"]} {alat["model"]}')
+    return bool(di_ko) and all(jenis(v) == di_ko for v in lain) \
+        and len({_tanpa_jenis(v) for v in [alat["model"], *lain]}) == 1
 
 
 def periksa_cerapan(sub, ko, c):
@@ -199,6 +214,8 @@ def periksa(sub, ko, cp, ks):
                 b.update(status=CEK, catatan="Di kartu order kosong (-), di dokumen lain terisi.")
             elif len({longgar(v) for v in isi}) == 1:
                 b.update(status=CEK, catatan="Hanya beda spasi/tanda hubung.")
+            elif no == 9 and _jenis_dari_nama(alat, isi[1:]):
+                b.update(status=OK, catatan="Jenis (Digital/Analog/Vernier/Dial) sesuai nama alat di kartu order.")
             elif (no == 9 and re.search(r"stopwatch|jangka sorong|caliper", _nama(alat["nama"]))
                   and len({_tanpa_jenis(v) for v in isi}) == 1):
                 b.update(status=CEK, catatan="Hanya beda keterangan jenis (Digital/Analog/Vernier/Dial). "
@@ -207,6 +224,9 @@ def periksa(sub, ko, cp, ks):
 
     nom_ko = alat["nominal"]
     bagian = lambda v: [_nominal(x).replace("°c", "c") for x in re.split(r" / ", rapi(v))]
+    if _nama(alat["nama"]) == "jangka sorong":  # "0 - 300 mm" = kapasitas 300 mm
+        dasar = bagian
+        bagian = lambda v: [re.sub(r"^0(mm)?[-–]", "", x) for x in dasar(v)]
     isi = [bagian(v) for v in (nom_ko, dcp("nominal"), ks["nominal"]) if v]
     pendek = min(map(len, isi))
     b = _sama(11, nom_ko, dcp("nominal"), ks["nominal"], norm=lambda v: tuple(bagian(v)[:pendek]))

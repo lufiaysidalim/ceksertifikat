@@ -78,7 +78,8 @@ def daftar():
 
 def _baku(s):
     s = kunci(s).replace("thermometer", "termometer")
-    return s.replace("caliper", "jangka sorong").replace("kaliper", "jangka sorong")
+    s = s.replace("caliper", "jangka sorong").replace("kaliper", "jangka sorong")
+    return "komparator sidang" if "meter presisi" in s or s == "komparator" else s
 
 
 def masa_berlaku(nama, kelas):
