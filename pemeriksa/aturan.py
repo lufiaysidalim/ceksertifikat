@@ -440,10 +440,7 @@ def _ejaan(ko, c, ks):
             baku += [(m[0].casefold(), benar) for m in re.finditer(pola, teks, re.I)][:1]
         sisi[kunci_sisi] = ", ".join(k for k, _ in baku + lain)
         pesan += [f"{sumber}: '{k}' seharusnya '{s}'" for k, s in baku]
-        pesan += [f"{sumber}: '{k}' mungkin maksudnya '{s}'" for k, s in lain if s]
-        asing = [f"'{k}'" for k, s in lain if not s]
-        if asing:
-            pesan.append(f"{sumber}: kata belum ada di database: {', '.join(asing)}")
+        pesan += [f"{sumber}: '{k}' mungkin maksudnya '{s}'" for k, s in lain]
     return _baris(32, CEK if pesan else OK, cp=sisi["cp"], ks=sisi["ks"] or "tidak ada",
                   catatan="\n".join(pesan))
 

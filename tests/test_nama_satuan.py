@@ -134,3 +134,9 @@ def test_kosakata_baku_dan_temuan_kuning():
     b = _ejaan({}, {}, {"teks": "Merk plat sertifikat ditanda tangani"})
     assert b["status"] == "CEK" and "'merk' seharusnya 'merek'" in b["catatan"]
     assert "'ditanda tangani' seharusnya 'ditandatangani'" in b["catatan"]
+
+
+def test_kata_baru_bukan_temuan():
+    from pemeriksa.aturan import _ejaan
+    b = _ejaan({}, {}, {"teks": "Sertifikat Dinamometer Zulkifli"})
+    assert b["status"] == "OK" and not b["catatan"]

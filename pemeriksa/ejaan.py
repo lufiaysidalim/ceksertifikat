@@ -92,8 +92,8 @@ def _saran(kata):
 
 
 def periksa(teks, boleh=(), lengkap=True):
-    """Daftar (kata, saran). `lengkap=False` hanya melaporkan yang mirip kata dikenal (untuk cerapan,
-    yang banyak berisi singkatan dan tulisan terpotong)."""
+    """Daftar (kata, saran) untuk kata yang mirip salah ketik. Kata yang sekadar belum ada di KATA
+    bukan temuan. `lengkap=False` (cerapan) juga melewati tulisan yang terpotong."""
     hasil = []
     # kata yang terpotong spasi/baris di PDF ("sert ifikat") tidak dilaporkan
     urut = [w.casefold() for w in re.findall(r"[A-Za-z]+", teks or "")]
@@ -102,6 +102,6 @@ def periksa(teks, boleh=(), lengkap=True):
         if not lengkap and any(k.startswith(kata) for k in KATA):
             continue
         saran = _saran(kata)
-        if saran or lengkap:
+        if saran:
             hasil.append((kata, saran))
     return hasil

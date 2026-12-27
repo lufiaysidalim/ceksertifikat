@@ -43,3 +43,4 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.020: suhu/kelembapan cerapan berdesimal koma terbaca; tahun tanggal verifikasi, pengujian, paraf, tanda tangan, dan nomor sertifikat harus sama dengan tahun nomor order.
 - v b0.021: poin 32 mencocokkan penulisan sertifikat dan cerapan dengan kosakata dokumen yang pernah dikirim.
 - v b0.022: kosakata diperiksa ulang sesuai EYD; kata tidak baku ditandai ragu-ragu (kuning).
+- v b0.023: kata yang belum ada di kosakata tidak lagi dilaporkan; hanya salah ketik dan kata tidak baku.
