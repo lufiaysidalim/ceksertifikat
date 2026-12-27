@@ -1,0 +1,36 @@
+# Pemeriksa Data Sertifikat
+
+Memeriksa konsep sertifikat terhadap kartu order dan cerapan. Aplikasi web biasa (tanpa Streamlit):
+pemeriksaan Python berjalan di dalam browser (Pyodide), dokumen tidak dikirim ke server.
+
+## Pasang di GitHub Pages
+
+1. Unggah seluruh isi folder ini ke akar repositori (`index.html`, `app.js`, `worker.js`, `gaya.css`, `ikon.svg`, folder `pemeriksa`).
+2. Settings → Pages → Deploy from a branch → `main`, `/(root)`. Akun gratis: repositori harus Public.
+3. Buka `https://NAMA-AKUN.github.io/NAMA-REPO/`.
+
+Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokumen pelanggan ke repositori.
+
+## Tanpa browser (baris perintah)
+
+`pip install -r requirements.txt`, lalu `python cli.py 26.001-01 folder_pdf`
+
+## Uji
+
+`pip install pytest && python -m pytest`
+
+## Versi
+
+- v b0.001: versi pertama yang diberi nomor (termasuk perbaikan error muat di browser).
+- v b0.002: ikon aplikasi.
+- v b0.003: bar proses terlihat di versi web.
+- v b0.004: jendela proses; menu dan tombol terkunci selama proses.
+- v b0.005: unggah konsep surat keterangan; tulisan versi diperkecil.
+- v b0.006: dibuat ulang tanpa Streamlit; animasi pemeriksaan; hitungan per jenis dokumen.
+- v b0.007: daftar alat hanya bisa dibaca (ubah di `pemeriksa/alat.py`); nama alat diperbarui.
+- v b0.008: tombol Gabung order sama; laporan bulanan menghitung satu order sekali saja.
+- v b0.009: tombol Hapus di kanan tiap baris Riwayat Evaluasi.
+- v b0.010: format nomor order 00.000-00 atau V00.000-00 (order khusus).
+- v b0.011: kolom versi cerapan di daftar alat (`VERSI_CERAPAN` di `pemeriksa/alat.py`); Caliper digabung ke Jangka Sorong.
+- v b0.012: templat cerapan thermohygrometer; labu ukur memakai templat gelas ukur.
+- v b0.013: kolom "Database Pemeriksaan"; peringatan bila folder pemeriksa di GitHub masih versi lama.

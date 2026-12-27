@@ -1,0 +1,435 @@
+"""Poin pemeriksaan. Status: OK, BEDA, CEK (perlu dilihat manusia), NA."""
+import difflib
+import json
+import os
+import re
+from pathlib import Path
+
+from .alat import masa_berlaku
+from .cerapan import JENIS
+from .tanggal_bebas import kandidat, urutan
+from .util import angka, kunci, rapi, semua_angka, tanggal, tulis_tanggal
+
+OK, BEDA, CEK, NA = "OK", "BEDA", "CEK", "NA"
+
+NAMA_POIN = [
+    "Nomor Order", "Tanggal Order", "Nomor Pesanan", "Nama Pemilik", "Alamat Pemilik",
+    "Nama Alat", "Kelas", "Merek", "Model / Tipe", "Nomor Seri", "Nominal / Kapasitas",
+    "Jumlah", "Bahan", "Koefisien Muai", "Petugas Teknisi", "Petugas Penyelia",
+    "Tanggal Verifikasi", "Lokasi", "Suhu", "Kelembapan", "Berlaku Sampai", "Standar",
+    "Metode", "Telusuran", "Hasil Pengujian", "Ketidakpastian", "Data Lain (faktor k)",
+    "Nomor Sertifikat", "Tanggal Tanda Tangan", "Logo KAN", "Huruf Merah", "Ejaan",
+    "Paraf Penguji", "Paraf Penyelia", "Urutan Tanggal Pengujian dan Paraf",
+    "SK: Nomor Sub Order", "SK: Nama Pemilik", "SK: Alamat Pemilik", "SK: Nama Alat", "SK: Merek",
+    "SK: Nomor Seri", "SK: Keterangan Rusak/Batal",
+]
+
+PAKAI_KAN = r"caliper|jangka sorong|anak timbangan.*\b(f1|f2|m1|m2)\b|bejana ukur|gelas ukur|labu ukur|th?ermometer(?!hygro)"
+
+TYPO = {"verfikasi": "verifikasi", "penunjukkan": "penunjukan", "kelembaban": "kelembapan"}
+SINGKATAN = {
+    r"\bBP SUML\b": "Balai Pengelolaan Standar Ukuran Metrologi Legal",
+    r"\bSUML\b": "Standar Ukuran Metrologi Legal",
+    r"\bBSML\b": "Balai Standardisasi Metrologi Legal",
+    r"\bBSN\b": "Badan Standardisasi Nasional",
+}
+REFERENSI = (Path(os.environ["PEMERIKSA_DATA"]) / "referensi.json" if os.environ.get("PEMERIKSA_DATA")
+             else Path(__file__).with_name("referensi.json"))
+
+
+def _baris(no, status, ko="-", cp="-", ks="-", catatan=""):
+    return {"no": no, "poin": NAMA_POIN[no - 1], "status": status,
+            "ko": ko or "-", "cp": cp or "-", "ks": ks or "-", "catatan": catatan}
+
+
+def _sama(no, ko=None, cp=None, ks="", norm=kunci, catatan=""):
+    """Bandingkan sumber yang ada. None berarti sumber itu memang tidak diperiksa."""
+    nilai = [v for v in (ko, cp, ks) if v is not None]
+    if any(v == "" for v in nilai):
+        return _baris(no, CEK, ko, cp, ks, "Data tidak terbaca / tidak ditemukan.")
+    ok = len({norm(v) for v in nilai}) == 1
+    return _baris(no, OK if ok else BEDA, ko, cp, ks, "" if ok else (catatan or "Isi tidak sama."))
+
+
+def _orang(s):
+    """Nama tanpa gelar; dua petugas dipisah "/" menjadi dua nama."""
+    daftar = s if isinstance(s, list) else s.split(" / ")
+    return sorted(kunci(n).split(",")[0] for n in daftar if n)
+
+
+def _lokasi(s):
+    s = re.sub(r"\blab\b\.?", "laboratorium", kunci(s))
+    return re.sub(r"\bkab\b\.?", "kabupaten", s)
+
+
+def _nominal(s):
+    return kunci(s).replace(",", ".").replace(" ", "")
+
+
+def _panjang(s):
+    for pola, ganti in SINGKATAN.items():
+        s = re.sub(pola, ganti, s)
+    return kunci(re.sub(r"[^\w ]", " ", s))
+
+
+def _typo(s):
+    """Cek tanda baca umum; bila referensi.json diisi, bandingkan juga dengan teks resmi."""
+    temuan = []
+    if s.count("“") != s.count("”") or s.count('"') % 2:
+        temuan.append("tanda kutip tidak berpasangan")
+    if re.search(r"”\s*,\s*(\d\.|$)|,\s*,|\.\.", s):
+        temuan.append("tanda baca berlebih")
+    m = re.search(r"\b(\w{3,}) \1\b", s, re.I)
+    if m:
+        temuan.append(f"kata ganda '{m[1]}'")
+    resmi = json.loads(REFERENSI.read_text(encoding="utf-8")) if REFERENSI.exists() else []
+    for teks in resmi:
+        a, b = rapi(teks), rapi(s)
+        sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+        for op, i1, i2, j1, j2 in sm.get_opcodes() if sm.ratio() > .9 else []:
+            if op != "equal":
+                temuan.append(f"beda dari teks resmi: '{a[i1:i2]}' → '{b[j1:j2]}'")
+    return temuan
+
+
+def _nama(s):
+    """Samakan sebutan alat yang berbeda."""
+    s = kunci(re.sub(r" Kelas \w+| Ketelitian.*", "", s))
+    s = s.replace("thermometer", "termometer").replace("tongkat duga silinder pejal", "tongkat ukur")
+    return "termometer digital" if s == "termometer" else s
+
+
+def periksa(sub, ko, cp, ks):
+    """Periksa satu sub order. `cp` atau `ks` boleh None; kartu order wajib ada."""
+    order, _, urut = sub.rpartition(".")
+    alat = ko["alat"].get(int(urut)) if order == ko["order"] else None
+    if alat is None:
+        return [_baris(1, BEDA, ko["order"], cp and cp["order"], ks and ks["order"],
+                       f"Sub order {sub} tidak ada di kartu order.")]
+    if ks is None:
+        return [_baris(1, CEK, sub, cp and cp["order"], "", "Konsep sertifikat tidak diunggah.")]
+    ada_cp = bool(cp and cp["jenis"])
+    c = cp if ada_cp else {}
+    dcp = lambda kol: c.get(kol, "") if ada_cp else None
+    hasil = []
+    tambah = hasil.append
+
+    def dari_cp(no, fungsi):
+        if ada_cp:
+            tambah(fungsi())
+        else:
+            tambah(_baris(no, CEK, catatan="Cerapan belum diunggah atau templatnya belum ada."))
+
+    nomor = [ks["order"]] + ([cp["order"]] if ada_cp else [])
+    salah = [n for n in nomor if n != sub]
+    tambah(_baris(1, BEDA if salah else OK, sub, dcp("order"), ks["order"],
+                  f"Seharusnya {sub}." if salah else ""))
+
+    kelas_ko = re.search(r"Kelas (\w+)", alat["nama"])
+    kelas_ko = kelas_ko[1] if kelas_ko else ""
+    tambah(_sama(2, ko["tgl_order"], None, ks["tgl_order"], norm=tanggal))
+    for no, kol in ((3, "pesanan"), (4, "pemilik"), (5, "alamat")):
+        tambah(_sama(no, ko[kol], None, ks[kol]))
+
+    nama = _sama(6, _nama(alat["nama"]), _nama(c["nama"]) if ada_cp else None, ks["nama"], norm=_nama)
+    nama.update(ko=alat["nama"], cp=c.get("nama", "-"))
+    if nama["status"] == BEDA:
+        # "Komparator" dan "Komparator Sidang": kemungkinan hanya disingkat
+        isi = [_nama(v) for v in (alat["nama"], dcp("nama"), ks["nama"]) if v]
+        if all(a in b or b in a for a in isi for b in isi):
+            nama.update(status=CEK, catatan="Nama alat ditulis tidak lengkap di salah satu dokumen.")
+    tambah(nama)
+    kelas = ks["kelas"] or c.get("kelas", "") or kelas_ko or ""
+    jenis = f"{_nama(ks['nama'])} {kunci(kelas)}"
+    if kelas_ko or ks["kelas"] or c.get("kelas"):
+        # Bejana/gelas ukur: kelas tidak muncul di kartu order.
+        tambah(_sama(7, kelas_ko or None, dcp("kelas"), ks["kelas"]))
+    else:
+        tambah(_baris(7, NA))
+    tambah(_sama(8, alat["merek"], dcp("merek"), ks["merek"]))
+    longgar = lambda v: re.sub(r"[\s\-/]", "", v).casefold()
+    for no, kol in ((9, "model"), (10, "seri")):
+        dari_ko = alat[kol]
+        b = _sama(no, dari_ko, dcp(kol), ks[kol], norm=lambda v: re.sub(r"( ?/ ?-)+$", "", kunci(v)))
+        if b["status"] == BEDA:
+            isi = [v for v in (dari_ko, dcp(kol), ks[kol]) if v is not None]
+            if dari_ko == "-" and (not ada_cp or longgar(c[kol]) == longgar(ks[kol])):
+                b.update(status=CEK, catatan="Di kartu order kosong (-), di dokumen lain terisi.")
+            elif len({longgar(v) for v in isi}) == 1:
+                b.update(status=CEK, catatan="Hanya beda spasi/tanda hubung.")
+        tambah(b)
+
+    nom_ko = alat["nominal"]
+    bagian = lambda v: [_nominal(x).replace("°c", "c") for x in re.split(r" / ", rapi(v))]
+    isi = [bagian(v) for v in (nom_ko, dcp("nominal"), ks["nominal"]) if v]
+    pendek = min(map(len, isi))
+    b = _sama(11, nom_ko, dcp("nominal"), ks["nominal"], norm=lambda v: tuple(bagian(v)[:pendek]))
+    if b["status"] == OK and len({len(x) for x in isi}) > 1:
+        b["catatan"] = "Hanya bagian yang ada di semua dokumen dibandingkan."
+    tambah(b)
+
+    titik = []
+    if ada_cp:
+        _, _, banding, satuan = JENIS[c["jenis"]]
+        titik = banding(c, ks)
+    jml = alat["jumlah"]
+    n_cp = c.get("jumlah_titik")
+    if jml == "1":
+        tambah(_baris(12, OK if n_cp in (None, 1) else BEDA, jml, str(n_cp or "")))
+    else:
+        n_ks = sum(t[0] == "N" and t[3] is not None for t in titik) if c.get("jenis") == "anak_timbangan" else None
+        ok = n_cp == int(jml) == n_ks
+        tambah(_baris(12, OK if ok else CEK, jml, str(n_cp or ""), str(n_ks or ""),
+                      "" if ok else "Cek kelengkapan set."))
+
+    bahan = c.get("bahan", "")
+    if not bahan and not ks["bahan"]:
+        tambah(_baris(13, NA))
+    else:
+        a, z = kunci(bahan), kunci(ks["bahan"])
+        ok = bool(a and z) and (a == z or z in a.split("/"))
+        tambah(_baris(13, OK if ok else CEK, cp=bahan, ks=ks["bahan"],
+                      catatan="" if ok else "Bahan tidak sama atau tidak dicantumkan."))
+    if not ks["koef"]:
+        tambah(_baris(14, NA, cp=c.get("koef", "")))
+    else:
+        nilai = lambda v: float(v.replace(",", ".")) if re.fullmatch(r"[\d.,]+(E-?\d+)?", v) else None
+        a, z = nilai(c.get("koef", "")), nilai(ks["koef"])
+        ok = a is not None and z is not None and abs(a - z) < 1e-12
+        tambah(_baris(14, OK if ok else BEDA if ada_cp else CEK, cp=c.get("koef", ""), ks=ks["koef"],
+                      catatan="" if ok else "Koefisien muai tidak sama."))
+
+    def petugas():
+        ok = _orang(c["teknisi"]) == _orang(ks["teknisi"]) and bool(c["teknisi"])
+        ok = ok and all(any(kunci(n) in t for t in _orang(c["teknisi"])) for n in alat["teknisi"])
+        return _baris(15, OK if ok else BEDA, " / ".join(alat["teknisi"]),
+                      " / ".join(c["teknisi"]), ks["teknisi"], "" if ok else "Nama teknisi tidak cocok.")
+    dari_cp(15, petugas)
+
+    def penyelia():
+        ok = kunci(alat["penyelia"]) in kunci(c["penyelia"])
+        return _baris(16, OK if ok else BEDA, alat["penyelia"], c["penyelia"],
+                      catatan="" if ok else "Nama penyelia tidak cocok.")
+    dari_cp(16, penyelia)
+
+    tgl = tanggal(ks["tanggal"])
+
+    def tanggal_uji():
+        # cerapan boleh menulis hari/bulan atau bulan/hari
+        ok = tgl is not None and tgl in kandidat(c["tanggal"])
+        return _baris(17, OK if ok else BEDA, cp=c["tanggal"], ks=ks["tanggal"],
+                      catatan="" if ok else "Tanggal tidak sama.")
+    dari_cp(17, tanggal_uji)
+
+    di_lab = kunci(ks["lokasi"]).startswith("lab")
+
+    def lokasi():
+        inti = lambda v: re.sub(r" *(regional )?\bii\b", "", _lokasi(v)).strip()
+        a, z = inti(c["lokasi"]), inti(ks["lokasi"])
+        status = OK if a == z and a else CEK if a and (a in z or z in a) else BEDA
+        if status == OK and bool(re.search(r"\bii\b", kunci(c["lokasi"]))) != bool(re.search(r"\bii\b", kunci(ks["lokasi"]))):
+            status = CEK
+        return _baris(18, status, cp=c["lokasi"], ks=ks["lokasi"],
+                      catatan="" if status == OK else "Penulisan lokasi tidak sama.")
+    dari_cp(18, lokasi)
+
+    for no, kol in ((19, "suhu"), (20, "lembap")):
+        def kondisi(no=no, kol=kol):
+            if not di_lab:
+                ok = kunci(ks[kol]) == "ambient"
+                return _baris(no, OK if ok else BEDA, cp=c[kol], ks=ks[kol],
+                              catatan="" if ok else "Di luar laboratorium seharusnya ambient.")
+            if not c[kol] or not ks[kol]:
+                return _baris(no, CEK, cp=c[kol], ks=ks[kol], catatan="Data tidak terbaca.")
+            return _sama(no, None, c[kol], ks[kol], norm=lambda v: tuple(semua_angka(v)))
+        dari_cp(no, kondisi)
+
+    tahun = masa_berlaku(_nama(ks["nama"]), kelas)
+    if tahun is None:
+        tambah(_baris(21, CEK, ks=ks["berlaku"], catatan="Alat/kelas ini belum ada di menu Daftar Alat."))
+    elif tahun == 0 or not tgl:
+        tambah(_baris(21, OK if tahun == 0 and not ks["berlaku"] else CEK, ks=ks["berlaku"]))
+    else:
+        try:
+            harus = tgl.replace(year=tgl.year + tahun)
+        except ValueError:  # 29 Februari
+            harus = tgl.replace(year=tgl.year + tahun, day=28)
+        ok = tanggal(ks["berlaku"]) == harus
+        tambah(_baris(21, OK if ok else BEDA, ks=ks["berlaku"],
+                      catatan="" if ok else f"Seharusnya {tulis_tanggal(harus)} (+{tahun} tahun)."))
+
+    def standar():
+        teks_ks = kunci(ks["standar"])
+        ada = lambda x, t: bool(re.search(rf"(?<!\w){re.escape(kunci(x))}(?![\w-])", t))
+        kurang = [x for x in c["standar_id"] if not x or not ada(x, teks_ks)]
+        sumber = kunci(c["standar"] + " " + c["teks"])
+        seri_ks = re.findall(r"(?:NS[:.]?|Seri:?)\s*([\w.\-]*\d[\w\-]*)", ks["standar"])
+        for daftar in re.findall(r"NS:\s*([\d, ]+)", ks["standar"]):
+            seri_ks += re.findall(r"\d+", daftar)
+        asing = sorted({x.rstrip(".") for x in seri_ks if kunci(x.rstrip(".")) not in sumber})
+        kelas_ks = re.search(r"Kelas ([EFM]) ?(\d)", ks["standar"])
+        kelas_beda = c.get("standar_kelas") and kelas_ks and c["standar_kelas"] != kelas_ks[1] + kelas_ks[2]
+        tanpa_seri = c.get("standar_tanpa_seri")
+        if tanpa_seri:  # form cerapan ini tidak punya nomor seri standar: tidak bisa dicocokkan
+            asing = []
+        status = BEDA if asing or kelas_beda else CEK if kurang or not c["standar_id"] else OK
+        cat = []
+        if asing:
+            cat.append("di sertifikat tetapi tidak ada di cerapan: " + ", ".join(asing))
+        if kelas_beda:
+            cat.append("kelas standar berbeda")
+        if kurang:
+            cat.append("tidak disebut di sertifikat: " + ", ".join(kurang))
+        if not c["standar_id"]:
+            cat.append("nomor seri standar tidak dicantumkan di cerapan" if tanpa_seri
+                       else "standar di cerapan tidak terbaca")
+        return _baris(22, status, cp=c["standar"], ks=ks["standar"], catatan="; ".join(cat))
+    dari_cp(22, standar)
+
+    def metode():
+        pola = (r"R ?111-1|R ?76-1|G ?08|960-12|PK\.W-01|B ?7516|IK\.04-\d\d\.\d|cg-19|"
+                r"(?:Nomor|No\.?) ?\d+|\b(?:19|20)\d\d\b")
+
+        def inti(v):
+            v = re.sub(r"Euramet Calibration Guide No\. 19|cg ?- ?19", "cg-19", v)
+            return {re.sub(r"Nomor|No\.?|\s", "", x) for x in re.findall(pola, v)}
+        kurang = inti(c["metode"]) - inti(ks["metode"])
+        typo = _typo(ks["metode"])
+        status = BEDA if kurang else CEK if typo or not inti(c["metode"]) else OK
+        cat = "; ".join(([f"di cerapan tetapi tidak di sertifikat: {', '.join(sorted(kurang))}"] if kurang else []) + typo)
+        return _baris(23, status, cp=c["metode"], ks=ks["metode"], catatan=cat)
+    dari_cp(23, metode)
+
+    def telusur():
+        inti = _panjang(re.sub(r"^.*?melalui ", "", c["telusur"]))
+        ok = bool(inti) and inti.replace(" ", "") in _panjang(ks["telusur"]).replace(" ", "")
+        return _baris(24, OK if ok else BEDA, cp=c["telusur"], ks=ks["telusur"],
+                      catatan="" if ok else "Lembaga telusuran berbeda.")
+    dari_cp(24, telusur)
+
+    dari_cp(25, lambda: _hasil(titik, "N", 25, satuan, ks))
+    dari_cp(26, lambda: _hasil(titik, "U", 26, satuan, ks))
+
+    def faktor_k():
+        ok = ks["k"] == "2" and c["k"] <= {"2"}
+        return _baris(27, OK if ok else BEDA, cp=", ".join(c["k"]), ks=ks["k"],
+                      catatan="" if ok else "Faktor cakupan bukan 2.")
+    dari_cp(27, faktor_k)
+
+    ttd = tanggal(ks["tgl_ttd"])
+    masalah = []
+    m = re.fullmatch(r"(\d*)/PKTN\.4\.2/025/(IN|EX)/(\d\d)/(\d{4})", ks["no_sert"])
+    if not m:
+        masalah.append("format nomor salah")
+    else:
+        harus = "IN" if "balai standardisasi metrologi legal regional ii" in kunci(ks["pemilik"]) else "EX"
+        if m[2] != harus:
+            masalah.append(f"kode seharusnya {harus}")
+        if ttd and (int(m[3]), int(m[4])) != (ttd.month, ttd.year):
+            masalah.append("bulan/tahun tidak sesuai tanggal tanda tangan")
+    if ks["no_sert"] != ks["no_sert_h2"]:
+        masalah.append("nomor halaman 1 dan 2 berbeda")
+    tambah(_baris(28, BEDA if masalah else OK, ks=ks["no_sert"], catatan="; ".join(masalah)))
+
+    if not ks["tgl_ttd"]:
+        tambah(_baris(29, NA, catatan="Belum ditandatangani."))
+    else:
+        ok = bool(ttd and tgl and ttd >= tgl and ttd.year == tgl.year and ttd.month - tgl.month <= 1)
+        tambah(_baris(29, OK if ok else BEDA, ks=ks["tgl_ttd"],
+                      catatan="" if ok else f"Tidak wajar terhadap tanggal verifikasi {ks['tanggal']}."))
+
+    wajib = bool(re.search(PAKAI_KAN, jenis))
+    if re.match(r"timbangan", jenis):
+        wajib = "balai standardisasi metrologi legal regional ii" in kunci(ks["pemilik"])
+    if not re.match(r"lab", kunci(ks["lokasi"])) or "ambient" in kunci(ks["suhu"] + ks["lembap"]):
+        wajib = False
+    if "bejana" in jenis and "spbu" in kunci(ks["pemilik"]):
+        wajib = False
+    if cp and re.search(r"tidak (menggunakan|pakai) logo kan", kunci(cp["teks"])):
+        wajib = False
+    ok = wajib == ks["logo_kan"]
+    kata = sorted({k for k in TYPO if re.search(rf"\b{k}\b", ks["teks"], re.I)})
+    ada = "ada" if ks["logo_kan"] else "tidak ada"
+    tambah(_baris(30, OK if ok else BEDA, ks=ada,
+                  catatan="" if ok else f"Logo KAN seharusnya {'ada' if wajib else 'tidak ada'}."))
+    tambah(_baris(31, BEDA if ks["merah"] else OK, ks="; ".join(ks["merah"]) or "tidak ada",
+                  catatan="Masih ada huruf merah." if ks["merah"] else ""))
+    tambah(_baris(32, CEK if kata else OK, ks=", ".join(kata) or "tidak ada",
+                  catatan="; ".join(f"'{k}' seharusnya '{TYPO[k]}'" for k in kata)))
+    if ada_cp:
+        hasil += _pengesahan(c, tgl)
+    else:
+        hasil += [_baris(no, CEK, catatan="Cerapan belum diunggah atau templatnya belum ada.") for no in (33, 34, 35)]
+    return hasil
+
+
+def _pengesahan(c, acuan):
+    """33-34: ada paraf di dekat nama. 35: uji <= paraf penguji <= paraf penyelia."""
+    blok = c.get("pengesahan") or []
+    if not blok:
+        return [_baris(no, CEK, catatan="Blok nama dan paraf tidak ditemukan. Cek manual.") for no in (33, 34, 35)]
+    banyak = len(blok) > 1
+    hal = lambda b: f" (hal. {b['hal']})" if banyak else ""
+    hasil = []
+    for no, peran in ((33, "penguji"), (34, "penyelia")):
+        orang = [(b, o) for b in blok for o in b["orang"] if o["peran"] == peran]
+        kosong = [o["nama"] + hal(b) for b, o in orang if o["ketemu"] and not o["paraf"]]
+        hilang = [o["nama"] + hal(b) for b, o in orang if not o["ketemu"]]
+        status = BEDA if kosong else CEK if hilang or not orang else OK
+        cat = []
+        if kosong:
+            cat.append("tidak ada paraf: " + "; ".join(kosong))
+        if hilang or not orang:
+            cat.append("nama tidak ditemukan: " + ("; ".join(hilang) or peran))
+        ada = "; ".join(f"{o['nama']}: {'ada' if o['paraf'] else 'tidak ada'}{hal(b)}" for b, o in orang)
+        hasil.append(_baris(no, status, cp=ada, catatan=". ".join(cat)))
+
+    salah, ragu, tampil = [], [], []
+    uji = kandidat(c["tanggal"])
+    for b in blok:
+        penyelia = next((o["tanggal"] for o in b["orang"] if o["peran"] == "penyelia"), "")
+        for o in [o for o in b["orang"] if o["peran"] == "penguji"] or [{"tanggal": ""}]:
+            tiga = [c["tanggal"], o["tanggal"], penyelia]
+            isi = [kandidat(t) for t in tiga]
+            naik, dipilih = urutan(uji, isi[1], isi[2], acuan)
+            tulis = " → ".join(tulis_tanggal(d) if d else "?" for d in dipilih)
+            tampil.append(tulis + hal(b))
+            kurang = [n for n, k in zip(("pengujian", "paraf penguji", "paraf penyelia"), isi) if not k]
+            if not naik:
+                salah.append(f"urutan salah: {' → '.join(t or '?' for t in tiga)}{hal(b)}")
+            elif kurang:
+                ragu.append(f"tanggal {', '.join(kurang)} tidak terbaca{hal(b)}")
+            elif (dipilih[2] - dipilih[0]).days > 31:
+                ragu.append(f"jarak pengujian ke paraf penyelia lebih dari 31 hari{hal(b)}")
+    unik = lambda d: "; ".join(dict.fromkeys(d))
+    hasil.append(_baris(35, BEDA if salah else CEK if ragu else OK, cp=unik(tampil),
+                        catatan=unik(salah + ragu)))
+    return hasil
+
+
+def _hasil(titik, jenis, no, satuan, ks):
+    """25: nilai hasil uji, 26: ketidakpastian."""
+    daftar = [t for t in titik if t[0] == jenis]
+    if not daftar:
+        return _baris(no, CEK, catatan="Tabel hasil tidak terbaca. Periksa manual.")
+    beda, potong = [], []
+    for _, label, a, b in daftar:
+        z = angka(b.replace("±", "")) if b else None
+        d = re.search(r"[.,](\d+)", b or "")
+        batas = .5 * 10 ** -(len(d[1]) if d else 0)
+        # cocok bila sama setelah dibulatkan ke jumlah desimal sertifikat
+        if a is None or z is None or abs(a - z) > batas * (1 + 1e-6):
+            pesan = f"{label}: cerapan {'-' if a is None else f'{a:.10g}'}, sertifikat {b or '-'}"
+            # sama bila angka cerapan dipotong (bukan dibulatkan): tandai untuk dilihat
+            dipotong = a is not None and z is not None and d and abs(z) <= abs(a) < abs(z) + 2 * batas and a * z >= 0
+            (potong if dipotong else beda).append(pesan)
+    if not re.search(rf"\({satuan}\)|\( {satuan} \)", rapi(ks["teks"])):
+        beda.append(f"satuan ({satuan}) tidak ada di tabel")
+    cp = "; ".join(f"{t[1]}: {t[2]:.10g}" for t in daftar if t[2] is not None)
+    sert = "; ".join(f"{t[1]}: {t[3]}" for t in daftar if t[3] is not None)
+    def ringkas(d):
+        return "; ".join(d[:6]) + (f"; ... (+{len(d) - 6})" if len(d) > 6 else "")
+    catatan = ringkas(beda)
+    if potong:
+        catatan += ("; " if beda else "") + "Angka dipotong, bukan dibulatkan: " + ringkas(potong)
+    return _baris(no, BEDA if beda else CEK if potong else OK, cp=cp, ks=sert, catatan=catatan)

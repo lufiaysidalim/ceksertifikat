@@ -1,0 +1,543 @@
+"""Templat cerapan per jenis alat.
+
+Setiap jenis punya dua fungsi:
+  baca(pdf)          -> data cerapan
+  banding(cp, ks)    -> daftar titik (jenis "N"=nilai / "U"=ketidakpastian, label, angka cerapan, teks sertifikat)
+Untuk menambah jenis alat: tulis dua fungsi itu, lalu daftarkan di JENIS.
+"""
+import re
+
+from .util import angka, rapi, SUB
+
+
+def _putih(warna):
+    if not isinstance(warna, (tuple, list)) or not warna:
+        return False
+    return all(x <= .01 for x in warna) if len(warna) == 4 else all(x >= .99 for x in warna)
+
+
+def _bersih(hal):
+    """Buang huruf putih (tersembunyi) dan huruf yang diputar (label vertikal)."""
+    return hal.filter(lambda o: o.get("object_type") != "char"
+                      or (o["upright"] and not _putih(o["non_stroking_color"])))
+
+
+def _cari(pola, teks, flags=0, ke=1):
+    m = re.search(pola, teks, flags)
+    return rapi(m[ke]) if m else ""
+
+
+def _no(s):
+    """Angka dari teks cerapan (koma atau titik desimal)."""
+    return angka(str(s))
+
+
+def _dasar(teks, **isi):
+    data = {"kelas": "", "bahan": "", "koef": "", "model": "-", "seri": "-", "standar": "",
+            "standar_id": [], "metode": "", "telusur": "", "teknisi": [], "penyelia": "",
+            "tanggal": "", "lokasi": "", "suhu": "", "lembap": "", "k": {"2"}, "nominal": "",
+            "jumlah_titik": None, "teks": teks}
+    data.update(isi)
+    return data
+
+
+# ------------------------------------------------------------- anak timbangan
+def baca_anak_timbangan(hal, tabel, teks):
+    sel = {}
+    butir, hasil, petugas = {}, [], {"TEKNISI": [], "PENYELIA": []}
+    for t in tabel:
+        for baris in t:
+            isi = [rapi(c) for c in baris if c not in (None, "")]
+            for a, b in zip(isi, isi[1:]):
+                sel.setdefault(a.casefold(), b)
+            for c in isi:
+                if re.match(r"[1-9]\. ", c) and (c[0] not in butir or len(c) < len(butir[c[0]])):
+                    butir[c[0]] = c
+            if "TEKNISI" in isi:
+                peran = None
+                for c in isi:
+                    if c in petugas:
+                        peran = c
+                    elif peran and not re.search(r"\d", c):
+                        petugas[peran].append(c)
+            # baris perhitungan: nominal, ..., MCt, BKD, Kelas, status, ..., k, U95, status
+            kls = next((i for i, c in enumerate(isi) if re.fullmatch(r"[EFM]\d", c)), None)
+            if kls and len(isi) > 8 and isi[-1] in ("PASS", "FAIL") and isi[kls + 1] in ("PASS", "FAIL"):
+                n = isi[0]
+                hasil.append({"nominal": _no(n), "bintang": "*" in n, "nilai": _no(isi[kls - 2]),
+                              "u": _no(isi[-2]) / 1000, "k": isi[-3]})
+    standar = re.findall(r"([EF]\d|M\d)\s*\(NS:\s*([\d, ]+)\)", teks)
+    std = f"{standar[-1][0]} (NS: {standar[-1][1]})" if standar else ""
+    g = lambda label: sel.get(label.casefold(), "")
+    return _dasar(
+        teks, nama="Anak Timbangan", kelas=g("Kelas"), merek=g("Merek"), seri=g("No. Seri"),
+        nominal=g("Massa Nominal"), bahan=g("Bahan"), tanggal=g("Tanggal Verifikasi"), lokasi=g("Lokasi"),
+        suhu=_cari(r"Suhu Ruangan.*?\(([\d.]+ ± [\d.]+)\)", teks),
+        lembap=_cari(r"Kelembapan.*?\(([\d.]+ ± [\d.]+)\)", teks),
+        standar=std, standar_id=re.findall(r"\d{5,}", std), standar_kelas=standar[-1][0] if standar else "",
+        metode=" ".join(butir[i] for i in sorted(butir)), telusur=_cari(r"Ketelusuran (.*)", teks),
+        teknisi=petugas["TEKNISI"], penyelia=" / ".join(petugas["PENYELIA"]),
+        hasil=hasil, k={r["k"] for r in hasil}, jumlah_titik=len(hasil))
+
+
+def banding_anak_timbangan(cp, ks):
+    baris_ks = {}
+    for t in ks["tabel"]:
+        judul = " ".join(rapi(c) for c in t[0])
+        satuan = [1e-3 if s == "mg" else 1.0 for s in re.findall(r"Nominal \((mg|g|kg)\)", judul)]
+        for baris in t[1:]:
+            isi = [rapi(c) for c in baris if c not in (None, "")]
+            blok = [isi[i:i + 4] for i in range(0, len(isi), 4)] if len(isi) % 4 == 0 else [isi]
+            # baris sisa (hanya kolom kanan) memakai satuan kolom terakhir
+            offset = len(satuan) - len(blok)
+            for i, b in enumerate(blok):
+                b = b[-3:]
+                if len(b) == 3 and re.match(r"\d", b[0]) and satuan:
+                    f = satuan[offset + i]
+                    baris_ks[(round(angka(b[0]) * f, 9), "*" in b[0])] = (b[1], b[2], f)
+    titik = []
+    for r in cp["hasil"]:
+        label = f"{r['nominal']:g}{'*' if r['bintang'] else ''} g"
+        nilai, u, f = baris_ks.pop((round(r["nominal"], 9), r["bintang"]), (None, None, 1))
+        titik.append(("N", label, r["nilai"] / f, nilai))
+        titik.append(("U", label, r["u"] / f, u))
+    for (n, b), (nilai, u, f) in baris_ks.items():
+        titik.append(("N", f"{n:g}{'*' if b else ''} g", None, nilai))
+    return titik
+
+
+# ------------------------------------------------------------- stopwatch
+def baca_stopwatch(hal, tabel, teks):
+    sel, hasil, mentah, rentang = {}, [], {}, None
+    for t in tabel:
+        for baris in t:
+            isi = [rapi(c) for c in baris if c not in (None, "")]
+            for a, b in zip(isi, isi[1:]):
+                sel.setdefault(a.casefold(), b)
+            if len(isi) == 5 and isi[0].isdigit() and ":" in isi[1]:
+                std, uut = ([x.strip() for x in s.split(":")] for s in isi[1:3])
+                hasil.append({"rentang": isi[0], "uut": uut, "koreksi": isi[3], "u": isi[4]})
+            elif len(isi) in (8, 9) and all(re.fullmatch(r"-?[\d.]+", x) for x in isi):
+                if len(isi) == 9:
+                    rentang, isi = isi[0], isi[1:]
+                mentah.setdefault(rentang, []).append((float(isi[2]), float(isi[5]), float(isi[6])))
+    g = lambda label: sel.get(label.casefold(), "")
+    std = [g("Merek / Buatan"), _cari(r"(?s)SPESIFIKASI STANDAR.*?Model / Tipe (\S+)", teks),
+           _cari(r"(?s)SPESIFIKASI STANDAR.*?Nomer Seri (\S+)", teks)]
+    return _dasar(
+        teks, nama="Stopwatch", merek=g("Merek"), model=g("Model / Tipe"), seri=g("Nomer Seri"),
+        nominal=g("Kap / Resolusi"), tanggal=_cari(r"Tanggal (\d{2} \w+ \d{4})", teks),
+        lokasi=_cari(r"Lokasi (Lab.*)", teks),
+        suhu=_cari(r"\(\s*([\d.]+ ± [\d.]+)\s*\) °C", teks), lembap=_cari(r"\(\s*([\d.]+ ± [\d.]+)\s*\) %", teks),
+        standar="Merek {}, Tipe {}, Nomor Seri {}".format(*std), standar_id=std,
+        metode=_cari(r"(?s)Dokumen Acuan(.*?)Prosedur", teks), telusur=_cari(r"Ketertelusuran (.*)", teks),
+        teknisi=[_cari(r"Teknisi (.*?) \d{2} \w+ \d{4}", teks)],
+        penyelia=_cari(r"Penyelia (.*?) \d{2} \w+ \d{4}", teks),
+        hasil=hasil, mentah=mentah, jumlah_titik=None)
+
+
+def banding_stopwatch(cp, ks):
+    baris_ks = [[rapi(c) for c in b if c not in (None, "")] for t in ks["tabel"] for b in t]
+    baris_ks = {b[0]: b for b in baris_ks if len(b) == 6 and b[0].isdigit()}
+    titik = []
+    for r in cp["hasil"]:
+        label = f"{r['rentang']} s"
+        b = baris_ks.get(r["rentang"], [None] * 6)
+        for nama, x, y in zip(("jam", "menit", "sekon"), r["uut"], b[1:4]):
+            titik.append(("N", f"{nama} {label}", _no(x), y))
+        titik.append(("N", f"koreksi {label}", _no(r["koreksi"]), b[4]))
+        titik.append(("U", label, _no(r["u"]), b[5]))
+        data = cp["mentah"].get(r["rentang"])
+        if data:  # hitung ulang: standar - alat + koreksi standar
+            hitung = sum(s - u + k for s, u, k in data) / len(data)
+            if abs(hitung - _no(r["koreksi"])) > .00101:
+                titik.append(("N", f"hitung ulang koreksi {label}", hitung, r["koreksi"]))
+    return titik
+
+
+# ------------------------------------------------------------- termometer digital
+def baca_termometer(hal, tabel, teks):
+    sensor = []
+    for h in hal:
+        t = h.extract_text().partition("RESUME")[2]
+        baris = [re.findall(r"-?\d+,\d+", _cari(p, t)) for p in (
+            r"Penunjukan Alat \(°C\) (.*)", r"Koreksi \(°C\) (.*)", r"Ketidakpastian \(°C\) (.*)")]
+        n = len(baris[0])
+        sensor.append([tuple(x) for x in zip(*(b[:n] for b in baris))])
+    seri = re.findall(r"NS\.(\d+)", teks)
+    tek = re.search(r"Tgl\. Penyeliaan\s*\n(.+?) (?:\d{2} \w+ \d{4}|\d{2}-\d{2}-\d{4}) (.+?) (?:\d{2} \w+ \d{4}|\d{2}-\d{2}-\d{4})", teks)
+    return _dasar(
+        teks, nama="Termometer Digital", merek=_cari(r"Merek / buatan (.*?) / ", teks),
+        model=_cari(r"Model / tipe (.*?) / ", teks), seri=_cari(r"No\. Seri / Identitas (\S+)", teks),
+        nominal=" / ".join(filter(None, (_cari(r"daya baca (.*?°C) ", teks), _cari(r"daya baca .*?°C (\S+ °C)", teks)))),
+        tanggal=_cari(r"Tanggal Verifikasi (\d+ \w+ \d{4})", teks), lokasi=_cari(r"Lokasi (Lab.*?) Standar", teks),
+        suhu=_cari(r"Suhu ruangan.*?([\d,]+ ± [\d,]+)", teks), lembap=_cari(r"Kelemba[bp]an.*?([\d,]+ ± [\d,]+)", teks),
+        standar=_cari(r"Standar (PRT.*?Sensor \w+)", teks) + "; " + _cari(r"(Sensor: Fluke.*?NS\.\d+)", teks),
+        standar_id=seri[:2], metode=_cari(r"Metode (OIML.*)", teks), telusur=_cari(r"Telusuran (.*)", teks),
+        teknisi=[rapi(tek[1])] if tek else [], penyelia=rapi(tek[2]) if tek else "", hasil=sensor)
+
+
+def banding_termometer(cp, ks):
+    sensor_ks = [[[rapi(c) for c in b] for b in t if len(b) == 3 and re.match(r"-?\d", rapi(b[0]))]
+                 for t in ks["tabel"]]
+    baris_ks = [b for t in sensor_ks for b in t]
+    titik, i = [], 0
+    for s, sensor in enumerate(cp["hasil"], 1):
+        for p, koreksi, u in sensor:
+            b = baris_ks[i] if i < len(baris_ks) else [None] * 3
+            i += 1
+            label = f"T{s} {p} °C"
+            titik += [("N", f"penunjukan {label}", _no(p), b[0]), ("N", f"koreksi {label}", _no(koreksi), b[1]),
+                      ("U", label, _no(u), b[2])]
+    titik += [("N", "baris lebih di sertifikat", None, b[0]) for b in baris_ks[i:]]
+    return titik
+
+
+# ------------------------------------------------------------- thermohygrometer
+def baca_thermohygro(hal, tabel, teks):
+    # baris tengah tiap titik memuat hasil: ... Ch_s tS tA Ch | ... Ct_s tS tA Ct
+    tengah = re.findall(r"(?m)^(?:[\d,]+ ){4}-?[\d,]+ [\d,]+ ([\d,]+) (-?[\d,]+) "
+                        r"(?:[\d,]+ ){4}-?[\d,]+ [\d,]+ ([\d,]+) (-?[\d,]+)$", teks)
+    bagian = teks.partition("KETIDAKPASTIAN HYGROMETER")[2]
+    rh, _, suhu = bagian.partition("KETIDAKPASTIAN SUHU")
+    u = [dict(re.findall(r"(?m)^(\d+) \d,\d{3} .* (\d+,\d+)$", t)) for t in (suhu, rh)]
+    hasil = [[(t, kt, u[0].get(t.split(",")[0])) for _, _, t, kt in tengah],
+             [(h, kh, u[1].get(h.split(",")[0])) for h, kh, _, _ in tengah]]
+    petugas = re.search(r"(?m)^(.+?) \d{1,2} \w+ \d{4} (.+?) \d{1,2} \w+ \d{4}$",
+                        teks.partition("Tgl. Penyeliaan")[2])
+    dayabaca = [_cari(rf"(?m){awal} : (\S+ / \S+)", teks) for awal in ("daya baca T", "^H")]
+    standar = " ".join((_cari(r"Standar (Digital .*)", teks), _cari(r"(Rotronic .*)", teks)))
+    return _dasar(
+        teks, nama="Thermohygrometer", merek=_cari(r"Merek / buatan (.*?) Tanggal", teks),
+        model=_cari(r"Model / tipe (.*?) Berlaku", teks), seri=_cari(r"No\. Seri (\S+) Lokasi", teks),
+        nominal=f"{dayabaca[0]} °C {dayabaca[1]} %RH", tanggal=_cari(r"Tanggal Verifikasi (\d+ \w+ \d{4})", teks),
+        lokasi=_cari(r"Lokasi (.*?) Standar", teks), suhu=_cari(r"([\d,]+ ?± ?[\d,]+) °C", teks),
+        lembap=_cari(r"([\d,]+ ?± ?[\d,]+) %", teks), standar=standar, standar_tanpa_seri=True,
+        metode=" ".join((_cari(r"Metode (NPL.*)", teks), _cari(r"(of Humidity\S*)", teks))),
+        telusur=_cari(r"Telusuran (.*)", teks), teknisi=[rapi(petugas[1])] if petugas else [],
+        penyelia=rapi(petugas[2]) if petugas else "", hasil=hasil)
+
+
+def banding_thermohygro(cp, ks):
+    if not all(cp["hasil"]):
+        return []
+    baris = [[rapi(c) for c in b] for t in ks["tabel"] for b in t]
+    baris = [b for b in baris if len(b) == 6 and re.match(r"-?\d", b[0])]
+    titik = []
+    for kolom, (besaran, satuan) in enumerate((("suhu", "°C"), ("kelembapan", "%"))):
+        sisa = {_no(b[kolom * 3]): b[kolom * 3 + 1:kolom * 3 + 3] for b in baris}
+        for p, koreksi, u in cp["hasil"][kolom]:
+            k, uk = sisa.pop(_no(p), (None, None))
+            label = f"{besaran} {p} {satuan}"
+            titik += [("N", f"koreksi {label}", _no(koreksi), k),
+                      ("U", label, _no(u) if u else None, uk.lstrip("± ") if uk else None)]
+        titik += [("N", f"{besaran} {n:g} {satuan} hanya di sertifikat", None, k) for n, (k, _) in sisa.items()]
+    return titik
+
+
+# ------------------------------------------------------------- gelas ukur / labu ukur
+def baca_gelas_ukur(hal, tabel, teks):
+    atas, _, bawah = teks.partition("Perhitungan Ketidakpastian")
+    hasil = {}
+    for bagian, t in zip(("basah", "kering"), atas.split("\nKERING")):
+        rata = re.findall(r"(?m)^(\d+) [\d.,]+ [\d.,]+ .* \d+\.\d{6} (\d+\.\d)$", t)
+        hasil[bagian] = [[n, v, None] for n, v in rata]
+    for bagian, t in zip(("basah", "kering"), bawah.split("\nKERING")):
+        for baris, u in zip(hasil.get(bagian, []), re.findall(r"(\d+\.\d+) MEMENUHI", t)):
+            baris[2] = u
+    seri = re.findall(r"No\. Seri (\S+)", _cari(r"(?s)Data Standar yang Digunakan(.*?)Metode", teks))
+    return _dasar(
+        teks, nama="Labu Ukur" if re.search(r"(?m)^Labu Ukur\b", teks) else "Gelas Ukur", merek=_cari(r"Merek (.*?) No\. Seri", teks),
+        model=_cari(r"Model / Tipe (.*?) Vol\. Nominal", teks), seri=_cari(r"No\. Seri (\S+) Bahan", teks),
+        bahan=_cari(r"Bahan (.*)", teks), koef=_cari(r"Koef\. Muai ([\d.]+)", teks),
+        kelas=_cari(r"Kelas (\w+) Daya baca", teks), nominal=_cari(r"Vol\. Nominal (\d+ mL)", teks),
+        tanggal=_cari(r"Tanggal (\d+ \w+ \d{4}) Suhu", teks), lokasi=_cari(r"Lokasi (.*?) Kelembapan", teks),
+        suhu=_cari(r"Suhu \(\s*([\d.]+ ± [\d.]+)", teks), lembap=_cari(r"Kelembapan \(\s*([\d.]+ ± [\d.]+)", teks),
+        standar=f"Timbangan No. Seri {seri[0]}; Termometer No. Seri {seri[1]}" if len(seri) > 1 else "",
+        standar_id=seri[:2], metode=_cari(r"(?s)\nMetode\n(.*?)\nTelusuran", teks),
+        telusur=_cari(r"\nTelusuran\n(.*)", teks),
+        teknisi=[_cari(r"Teknisi (.*?) \d{2} \w+ \d{4}", teks)],
+        penyelia=_cari(r"Penyelia (.+?)(?: \d{2} \w+ \d{4})?(?:\n|$)", teks), hasil=hasil)
+
+
+def banding_gelas_ukur(cp, ks):
+    baris_ks, bagian = {}, None
+    for t in ks["tabel"]:
+        for b in t:
+            isi = [rapi(c) for c in b if c not in (None, "")]
+            if isi and isi[0].startswith("Pengujian "):
+                bagian = isi[0].split()[1].casefold()
+            elif len(isi) == 4 and isi[0].isdigit():
+                baris_ks[(bagian, isi[0])] = isi
+    # tabel cerapan/sertifikat tidak terbaca atau tidak berpasangan: cek manual, jangan menebak
+    if not any((bag, n) in baris_ks for bag, daftar in cp["hasil"].items() for n, _, _ in daftar):
+        return []
+    titik = []
+    for bag, daftar in cp["hasil"].items():
+        for n, v, u in daftar:
+            b = baris_ks.pop((bag, n), [None] * 4)
+            titik += [("N", f"{bag} {n} mL", _no(v), b[1]), ("U", f"{bag} {n} mL", _no(u) if u else None, b[2])]
+    titik += [("N", f"{k[0]} {k[1]} mL", None, b[1]) for k, b in baris_ks.items()]
+    return titik
+
+
+# ------------------------------------------------------------- mass comparator
+def baca_mass_comparator(hal, tabel, teks):
+    ulang, eks = {}, {}
+    for h in hal:
+        t = h.extract_text()
+        muatan = re.findall(r"(?m)^L \(g\) ([\d. ]+)$", t)
+        sd = re.findall(r"Standar Deviasi \S+ (.*)", t)
+        peka = re.findall(r"Sensitivitas Resiprokal (.*)", t)
+        for m, s, p in zip(muatan, sd, peka):
+            for x, y, z in zip(m.split(), s.split(), p.split()):
+                ulang[float(x)] = (y, z)
+        e = re.search(r"(?m)^L (\d+) g[\s\S]*?u ?E ± ([\d.]+)", t)
+        if e:
+            eks[float(e[1])] = e[2]
+    petugas = re.search(r"(?m)^\d+/\d+/\d{4} (.*?) \d+/\d+/\d{4} (.*)$", teks)
+    std = _cari(r"AT Standar (.*?\))", teks)
+    kap, baca = _cari(r"Kapasitas ([\d.]+ g)", teks), _cari(r"Daya Baca ([\d.]+ g)", teks)
+    return _dasar(
+        teks, nama="Mass Comparator", merek=_cari(r" Merek (.*)", teks), model=_cari(r"Model/Tipe (.*)", teks),
+        seri=_cari(r"Nomor Seri (\S+)", teks), nominal=f"{kap} / {baca}",
+        tanggal=_cari(r"Tanggal (\d+/\d+/\d{4})", teks), lokasi=_cari(r"Lokasi (.*?) Model/Tipe", teks),
+        suhu=_cari(r"Suhu Ruangan.*?\( ([\d.]+ ± [\d.]+)", teks),
+        lembap=_cari(r"Kelembapan.*?\( ([\d.]+ ± [\d.]+)", teks),
+        standar=std, standar_id=re.findall(r"\d{5,}", std), standar_kelas=_cari(r"Kelas (\w+)", std),
+        metode=_cari(r" Metode (.*)", teks),
+        telusur=_cari(r"Ketertelusuran (.*)", teks) + " " + _cari(r"(Legal Regional II.*)", teks),
+        teknisi=[rapi(petugas[1])] if petugas else [], penyelia=rapi(petugas[2]) if petugas else "",
+        hasil={"ulang": ulang, "eks": eks})
+
+
+def banding_mass_comparator(cp, ks):
+    titik, lihat = [], {}
+    for t in ks["tabel"]:
+        for b in t:
+            isi = [rapi(c) for c in b]
+            if len(isi) == 4 and re.match(r"\d", isi[0]):
+                lihat[angka(isi[0])] = isi
+                m = re.search(r"± ?([\d,]+) Pada muatan: ?(\d+) g", isi[2])
+                if m:
+                    u = cp["hasil"]["eks"].get(float(m[2]))
+                    titik.append(("U", f"eksentrisitas {m[2]} g", _no(u) if u else None, m[1]))
+    for muatan, (sd, peka) in sorted(cp["hasil"]["ulang"].items()):
+        b = lihat.pop(muatan, [None] * 4)
+        titik += [("N", f"repeatability {muatan:g} g", _no(sd), b[1]),
+                  ("N", f"sensitivitas {muatan:g} g", _no(peka), b[3])]
+    titik += [("N", f"muatan {m:g} g hanya di sertifikat", None, b[1]) for m, b in lihat.items()]
+    return titik
+
+
+# ------------------------------------------------------------- timbangan elektronik
+def baca_timbangan(hal, tabel, teks):
+    pola = r"([\d.]+) [\d.]+ [\d.]+ [\d.]+ [\d.]+ (-?\d+\.\d{3}) (-?\d+\.\d{3}) 0\.\d{7} (?:[\d.]+ ){5}2 ± ([\d.]+)"
+    sebelum, _, sesudah = teks.partition("TARE I ")
+    hasil = {"Weighing": re.findall(pola, sebelum), "Tare": re.findall(pola, sesudah)}
+    hasil["Eccentricity"] = re.findall(r"(?m)^([1-5]) (?:[\d.]+ ){1,2}0\.\d{3} (-?\d\.\d{3}) ", teks)
+    m = re.search(r"(?m)^(\d+) [\d.]+ [\d.]+ 0\.1 0\.1 [\d.]+ (-?[\d.]+) (\d+) [\d.]+ [\d.]+ 0\.1 0\.1 [\d.]+ (-?[\d.]+)", teks)
+    hasil["Zero"], hasil["TareSet"] = ((m[1], m[2]), (m[3], m[4])) if m else (None, None)
+    hasil["Repeat"] = _cari(r"(?m)^\d{3,} (0\.\d{3})$", teks)
+    std = _cari(r"Standar AT (.*?\))", teks)
+    tek = re.search(r"(?m)^(.+?) (\d{2} \w+ \d{4}) (.+?) \d{2} \w+ \d{4}[ ,]*$", teks)
+    return _dasar(
+        teks, nama="Timbangan Elektronik", merek=_cari(r"Merek (.*?) Imbuh", teks),
+        model=_cari(r"Model/Tipe (.*?) No\. Seri", teks), seri=_cari(r"No\. Seri (\S+)", teks),
+        kelas=_cari(r"(?m)Kelas (I+V?) PERHITUNGAN", teks),
+        nominal=_cari(r"Kapasitas (\d+) g", teks) + " g / " + _cari(r"Daya Baca / e ([\d.]+ g)", teks),
+        tanggal=_cari(r"Tanggal Kalibrasi (\S+)", teks), lokasi=_cari(r"Lokasi (.*?) Model/Tipe", teks),
+        suhu=_cari(r"Suhu Ruangan.*?\( ([\d.]+ ± [\d.]+)", teks),
+        lembap=_cari(r"Kelembapan.*?\( ([\d.]+ ± [\d.]+)", teks),
+        standar=std, standar_id=re.findall(r"\d{5,}", std), standar_kelas=_cari(r"Kelas (\w+)", std),
+        metode=_cari(r"Metode (OIML.*)", teks) + " " + _cari(r"(Kep Dirjen.*)", teks),
+        telusur=_cari(r"Ketelusuran (.*)", teks),
+        teknisi=[rapi(tek[1])] if tek else [], penyelia=rapi(tek[3]) if tek else "", hasil=hasil)
+
+
+def banding_timbangan(cp, ks):
+    h, titik, jenis, ks_baris = cp["hasil"], [], None, {}
+    for t in ks["tabel"]:
+        for b in t:
+            isi = [rapi(c) for c in b]
+            if len(isi) != 8:
+                continue
+            jenis = isi[1].split(" Tipe")[0] or jenis
+            kunci = next((v for k, v in (("Tare Weighing", "Tare"), ("Weighing", "Weighing"),
+                                        ("Eccentricity", "Eccentricity"), ("Zero", "Zero"),
+                                        ("Tare Setting", "TareSet"), ("Repeatability", "Repeat"))
+                          if k in (jenis or "")), None)
+            if isi[0] == "No." or not kunci:
+                continue
+            ks_baris.setdefault(kunci, []).append(isi)
+    for nama, label in (("Tare", "tare"), ("Weighing", "weighing")):
+        sisa = list(ks_baris.get(nama, []))
+        for muatan, naik, turun, u in h[nama]:
+            b = next((x for x in sisa if angka(x[3]) == float(muatan)), None)
+            if b:
+                sisa.remove(b)
+            b = b or [None] * 8
+            judul = f"{label} {muatan} g"
+            titik += [("N", judul + " naik", float(naik), b[4]), ("N", judul + " turun", float(turun), b[5]),
+                      ("U", judul, float(u), b[6])]
+        titik += [("N", f"{label} {x[3]} g hanya di sertifikat", None, x[4]) for x in sisa]
+    eks = {x[2]: x for x in ks_baris.get("Eccentricity", [])}
+    for pos, nilai in h["Eccentricity"]:
+        titik.append(("N", f"eksentrisitas posisi {pos}", float(nilai), eks.get(pos, [None] * 8)[4]))
+    ada = {pos for pos, _ in h["Eccentricity"]}
+    titik += [("N", f"eksentrisitas posisi {p} hanya di sertifikat", None, x[4]) for p, x in eks.items() if p not in ada]
+    for nama in ("Zero", "TareSet"):
+        if h[nama]:
+            b = ks_baris.get(nama, [[None] * 8])[0]
+            titik.append(("N", f"{nama} muatan", float(h[nama][0]), b[3]))
+            titik.append(("N", f"{nama} kesalahan", float(h[nama][1]), b[4]))
+    b = ks_baris.get("Repeat", [[None] * 8])[0]
+    titik.append(("N", "repeatability", _no(h["Repeat"]) if h["Repeat"] else None, b[6]))
+    return titik
+
+
+# ------------------------------------------------------------- tongkat duga & salib ukur
+def _panjang_umum(teks, nama):
+    petugas = re.search(r"Nama & Paraf ?(.*?) Nama & Paraf ?(.*)", teks)
+    metode = re.findall(r"Kep Dirjen[^\n]*|JIS B \d+[^\n]*|Instruksi Kerja Nomor IK[^\n]*", teks)
+    std = _cari(r"Standar Utama : (.*)", teks)
+    return _dasar(
+        teks, nama=nama, merek=_cari(r"Merek/Buatan : (.*?) /", teks),
+        model=_cari(r"Tipe/No\. Seri : (.*?) / ", teks), seri=_cari(r"Tipe/No\. Seri : .*? / (\S+)", teks),
+        bahan=_cari(r"Koef\. muai : (.*?) / [\d.]+", teks), koef=_cari(r"Koef\. muai : .*? / ([\d.]+)", teks),
+        tanggal=_cari(r"Tanggal Verifikasi : (\d+ \w+ \d{4})", teks), lokasi=_cari(r"Lokasi : (Lab.*?Regional II)", teks),
+        suhu=_cari(r"Suhu : .*?\( ([\d.]+ ± [\d.]+)", teks), lembap=_cari(r"Kelembapan : .*?\( ([\d.]+ ± [\d.]+)", teks),
+        standar=std, standar_id=re.findall(r"\d{3}-\d{2}", std), metode=" ".join(metode),
+        telusur=_cari(r"Telusuran : (.*)", teks),
+        teknisi=[rapi(petugas[1])] if petugas else [], penyelia=rapi(petugas[2]) if petugas else "")
+
+
+def _jenis_suml(teks):
+    """Isi "SUML/Jenis" menentukan nama alat: satu form dipakai beberapa jenis alat."""
+    return _cari(r"SUML/Jenis : (.*?)(?: / | Tanggal|\n)", teks)
+
+
+def baca_tongkat(hal, tabel, teks):
+    # form yang sama: tongkat ukur, komparator sidang, mistar baja
+    cp = _panjang_umum(teks, _jenis_suml(teks) or "Tongkat Ukur")
+    kap = _cari(r"Bagian : (.*?) Suhu", teks).split(" / ")
+    cp["nominal"] = " / ".join(kap[:2])
+    cp["hasil"] = re.findall(r"(?m)^(\d+)mm 0?\d*~ \d+ \+ .* (-?\d+\.\d\d)mm (?:mm )?maksimal", teks)
+    cp["u_set"] = set(re.findall(r"(?m)^(\d\.\d\d)$", teks))
+    return cp
+
+
+def baca_salib(hal, tabel, teks):
+    cp = _panjang_umum(teks, _jenis_suml(teks) or "Salib Ukur")  # juga bourje
+    cp["nominal"] = _cari(r"Tebal Skala : (\d+ mm)", teks)
+    kata = hal[0].extract_words(extra_attrs=["non_stroking_color", "size"])
+    cp["hasil"], cp["u_set"] = [], set()
+    for w in kata:
+        if not re.fullmatch(r"-?\d\.\d\d", w["text"]) or w["x0"] < hal[0].width * .6:
+            continue
+        kiri = [x["text"] for x in kata if abs(x["top"] - w["top"]) < 3 and x["x0"] < w["x0"]
+                and x["x0"] > hal[0].width * .55 and re.fullmatch(r"\d{3,4}", x["text"])]
+        if kiri:
+            cp["hasil"].append((kiri[0], w["text"]))
+        else:
+            cp["u_set"].add(w["text"])
+    return cp
+
+
+def banding_interval(cp, ks):
+    if not cp["hasil"]:
+        return []  # tabel tidak terbaca: minta periksa manual, jangan menebak
+    lihat = {}
+    for t in ks["tabel"]:
+        u = None
+        for b in t:
+            isi = [rapi(c) for c in b]
+            m = re.match(r"0 - (\d+)", isi[0])
+            if m:
+                u = isi[2] or u
+                lihat[m[1]] = (isi[1], u)
+    titik = []
+    for nominal, koreksi in cp["hasil"]:
+        k, u = lihat.pop(nominal, (None, None))
+        label = f"0 - {nominal} mm"
+        titik.append(("N", label, float(koreksi), k))
+        cocok = next((x for x in cp["u_set"] if u and _no(x) == _no(u)), None)
+        titik.append(("U", label, _no(cocok) if cocok else (_no(min(cp["u_set"])) if cp["u_set"] else None), u))
+    titik += [("N", f"0 - {n} mm hanya di sertifikat", None, k) for n, (k, _) in lihat.items()]
+    return titik
+
+
+# ------------------------------------------------------------- bejana ukur
+BARIS_BEJANA = ("Volume Sebenarnya", "Ketidakpastian", "Nilai Skala Utama", "Kepekaan Leher")
+
+
+def baca_bejana(hal, tabel, teks):
+    bawah = teks.partition("HASIL VERIFIKASI\nSuhu Dasar")[2] or teks.rpartition("HASIL VERIFIKASI")[2]
+    hasil = {}
+    for nama in BARIS_BEJANA:
+        m = re.search(rf"(?m)^{nama}.*?((?: \d+,\d+){{4}})$", bawah)
+        hasil[nama] = m[1].split() if m else []
+    standar = _cari(r"(?s)Data Standar yang Digunakan(.*?)Metode dan", teks)
+    seri = re.findall(r"No\. Seri : (\S+)", standar) + re.findall(r"(?m)^No\. Seri : (\d{8})", teks)
+    seri = list(dict.fromkeys(seri))
+    return _dasar(
+        teks, nama="Bejana Ukur", merek=_cari(r"Merek / Buatan : (.*?) Suhu Acuan", teks),
+        model=_cari(r"Model / Tipe : (.*?) Bahan", teks), seri=_cari(r"No\. Seri : (\S+) Koefisien", teks),
+        bahan=_cari(r"Bahan : (.*)", teks), koef=_cari(r"Koefisien Muai Kubik : (\S+)", teks),
+        kelas=_cari(r"Kelas : (\w+)", teks),
+        nominal=_cari(r"Volume Nominal : (\d+ L)", teks) + " / " + _cari(r"Skala Terkecil : (\d+ mL)", teks),
+        tanggal=_cari(r"Tanggal Verifikasi : (\d+ \w+ \d{4})", teks), lokasi=_cari(r"Lokasi : (.*)", teks),
+        suhu=_cari(r"Suhu \( ([\d,]+ ± [\d,]+)", teks), lembap=_cari(r"Kelembapan \( ([\d,]+ ± [\d,]+)", teks),
+        standar="No. Seri " + ", ".join(seri), standar_id=seri,
+        metode=_cari(r"(?s)Metode : (.*?)\nTelusuran", teks), telusur=_cari(r"Telusuran : (.*)", teks),
+        teknisi=[_cari(r"Teknisi 1 (.*?) \d{2} \w+ \d{4}", teks)],
+        penyelia=_cari(r"(?m)^(?:Penyelia )?(.+?, A\.Md)\.?[\d. ]*[A-Za-z]+ \d{4}", teks), hasil=hasil)
+
+
+def banding_bejana(cp, ks):
+    lihat, kolom = {}, []
+    for t in ks["tabel"]:
+        for b in t:
+            isi = [rapi(c) for c in b if c not in (None, "")]
+            if isi and isi[0].startswith("Suhu Dasar"):
+                kolom = isi[1:]
+            for nama in BARIS_BEJANA:
+                if isi and isi[0].casefold().startswith(nama.casefold()):
+                    lihat[nama] = isi[1:]
+    titik = []
+    for nama, nilai in cp["hasil"].items():
+        ks_nilai = lihat.get(nama, [])
+        for i, suhu in enumerate(kolom or ["28", "20", "15,6", "15"]):
+            titik.append(("U" if nama == "Ketidakpastian" else "N", f"{nama} {suhu} °C",
+                          _no(nilai[i]) if i < len(nilai) else None,
+                          ks_nilai[i] if i < len(ks_nilai) else None))
+    return titik
+
+
+# Urutan penting: penanda yang lebih khusus didahulukan.
+JENIS = {
+    "anak_timbangan": (("DATA PENIMBANGAN", "ANAK TIMBANGAN"), baca_anak_timbangan, banding_anak_timbangan, "g"),
+    "stopwatch": (("STOPWATCH", "DATA PENGUJIAN"), baca_stopwatch, banding_stopwatch, "s"),
+    "termometer": (("TERMOMETER DIGITAL", "RESUME"), baca_termometer, banding_termometer, "°C"),
+    "gelas_ukur": (("(?:Gelas|Labu) Ukur", "Data Volumetrik"), baca_gelas_ukur, banding_gelas_ukur, "mL"),
+    "thermohygro": (("THERMOHYGROMETER", "HASIL KALIBRASI"), baca_thermohygro, banding_thermohygro, "°C"),
+    "mass_comparator": (("COMPARATOR", "KETIDAKTETAPAN"), baca_mass_comparator, banding_mass_comparator, "g"),
+    "timbangan": (("TIMBANGAN ELEKTRONIK", "WEIGHING TEST"), baca_timbangan, banding_timbangan, "g"),
+    "tongkat": ((r"(?i)SUML/Jenis : (?:(?!Tanggal)[^\n])*?(tongkat|komparator|mistar)",), baca_tongkat, banding_interval, "mm"),
+    "salib": ((r"(?i)SUML/Jenis : (?:(?!Tanggal)[^\n])*?(salib|bourje)",), baca_salib, banding_interval, "mm"),
+    "bejana": (("BEJANA UKUR", "HASIL VERIFIKASI"), baca_bejana, banding_bejana, "mL"),
+}
+
+
+def baca(pdf):
+    hal = [_bersih(h) for h in pdf.pages]
+    teks_hal = [h.extract_text() or "" for h in hal]
+    teks = "\n".join(teks_hal)
+    hasil = {"order": _cari(rf"({SUB})", teks), "jenis": None, "teks": teks}
+    for nama, (penanda, fungsi, _, _) in JENIS.items():
+        if all(re.search(p, teks) for p in penanda):
+            tabel = [t for h in hal for t in h.extract_tables()] if nama in ("anak_timbangan", "stopwatch") else []
+            # data kepala diambil dari halaman pertama; hasil bisa tersebar di beberapa halaman
+            hasil.update(fungsi(hal, tabel, teks), jenis=nama)
+            break
+    return hasil

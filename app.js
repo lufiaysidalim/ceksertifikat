@@ -1,0 +1,361 @@
+"use strict";
+const VERSI = "b0.013";
+const $ = (s) => document.querySelector(s);
+const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
+
+// ---------------------------------------------------------------- hubungan dengan Python
+const worker = new Worker(`./worker.js?v=${VERSI}`, { type: "module" });
+const antre = new Map();
+let nomor = 0, siap = false, sibuk = false, info = null, hasilKode = null, pesanHasil = "";
+
+function panggil(op, argumen, berkas) {
+  return new Promise((ok, gagal) => {
+    antre.set(++nomor, { ok, gagal });
+    worker.postMessage({ id: nomor, op, argumen, berkas });
+  });
+}
+
+worker.onmessage = async ({ data }) => {
+  const status = $("#status");
+  if (data.kabar) status.textContent = data.kabar + "... (pertama kali bisa beberapa menit)";
+  else if (data.gagal) { status.className = "pesan salah"; status.textContent = `Gagal memuat (v ${VERSI}): ${data.gagal}`; }
+  else if (data.siap) {
+    info = await panggil("info");
+    siap = true;
+    status.hidden = true;
+    if (info.versi !== `v ${VERSI}`) {  // sebagian file di GitHub masih versi lama
+      status.hidden = false;
+      status.className = "pesan salah";
+      status.textContent = `File belum lengkap diperbarui: tampilan v ${VERSI}, tetapi folder "pemeriksa" masih ${info.versi}. ` +
+        'Unggah ulang folder "pemeriksa" (folder yang berisi file .py) ke GitHub.';
+    }
+    buka(halamanKini);
+  } else {
+    const p = antre.get(data.id);
+    antre.delete(data.id);
+    if (data.salah) p.gagal(new Error(data.salah)); else p.ok(data.isi);
+  }
+};
+worker.onerror = (e) => {
+  tutupLapis();
+  $("#status").hidden = false;
+  $("#status").className = "pesan salah";
+  $("#status").textContent = `Mesin pemeriksa berhenti (v ${VERSI}): ${e.message || "muat ulang halaman"}`;
+};
+
+// ---------------------------------------------------------------- pembuat elemen
+function el(tag, atribut = {}, ...anak) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(atribut)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...anak.flat().filter((x) => x != null && x !== false));
+  return e;
+}
+const tombol = (teks, aksi, atribut = {}) =>
+  el("button", { type: "button", class: "tombol", onclick: () => jalankan(aksi), ...atribut }, teks);
+const pesan = (teks, jenis = "") => el("div", { class: `pesan ${jenis}` }, teks);
+const tabel = (kepala, baris, kelas = []) => el("div", { class: "gulung" }, el("table", {},
+  el("tr", {}, kepala.map((k) => el("th", {}, k))),
+  baris.map((b, i) => el("tr", { class: kelas[i] }, b.map((s) => el("td", {}, s))))));
+const jumlah = (t) => `❌ ${t.filter((x) => x.status === "BEDA").length}  ⚠️ ${t.filter((x) => x.status === "CEK").length}`;
+
+async function jalankan(aksi) {
+  try { await aksi(); } catch (e) { $("#isi").prepend(pesan(e.message, "salah")); scrollTo(0, 0); }
+}
+
+// ---------------------------------------------------------------- jendela proses
+let jam = null;
+function bukaLapis(judul, hitung = "") {
+  if ($("#lapis").hidden) {
+    const mulai = Date.now();
+    $("#lama").textContent = "";
+    jam = setInterval(() => { $("#lama").textContent = `(${Math.round((Date.now() - mulai) / 1000)} detik)`; }, 1000);
+    $("#lapis").hidden = false;
+    $("#bingkai").inert = true; // menu dan tombol tidak aktif, juga lewat papan ketik
+    sibuk = true;
+  }
+  $("#judul").textContent = judul;
+  $("#hitung").textContent = hitung;
+}
+function tutupLapis() {
+  clearInterval(jam);
+  $("#lapis").hidden = true;
+  $("#bingkai").inert = false;
+  sibuk = false;
+}
+async function dengan(judul, kerja) {
+  bukaLapis(judul);
+  try { return await kerja(); } finally { tutupLapis(); }
+}
+addEventListener("beforeunload", (e) => { if (sibuk) e.preventDefault(); });
+
+const JUDUL = { "kartu order": "Membaca Kartu Order", cerapan: "Membaca Cerapan", sertifikat: "Membaca Sertifikat",
+  "surat keterangan": "Membaca Surat Keterangan", pemeriksaan: "Memeriksa Data", laporan: "Menyusun Laporan" };
+
+function tampilTahap(r) {
+  let hitung = "";
+  if (r.tahap === "pemeriksaan") hitung = `sub order ${r.sub} (${r.ke} dari ${r.dari})`;
+  else if (r.tahap === "kartu order") hitung = `order ${r.sub}`;
+  else if (r.dari) hitung = `${r.ke} dari ${r.dari} ${r.tahap} · ${r.sub}`;
+  bukaLapis(JUDUL[r.tahap] || r.pesan, hitung);
+}
+
+// ---------------------------------------------------------------- unduhan
+function simpanBerkas({ nama, data }) {
+  const tipe = nama.endsWith(".pdf") ? "application/pdf" : "text/csv";
+  const a = el("a", { href: URL.createObjectURL(new Blob([data], { type: tipe })), download: nama });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const unduh = (teks, op, argumen) => tombol(teks, async () =>
+  simpanBerkas(await dengan("Menyiapkan file", () => panggil(op, argumen))));
+
+// ---------------------------------------------------------------- temuan: sembunyikan, hapus, tampilkan
+function kelola(t) {
+  const daftar = (isi, aksi) => {
+    const pilih = isi.map(() => el("input", { type: "checkbox", "aria-label": "pilih" }));
+    const dipilih = () => isi.filter((_, i) => pilih[i].checked);
+    const tombolnya = aksi.map(([teks, nilai, tanya]) => tombol(teks, async () => {
+      if (tanya && !confirm(tanya)) return;
+      const gagal = await dengan("Memperbarui laporan", () => panggil("atur", { temuan: dipilih(), aksi: nilai }));
+      await buka(halamanKini, true);
+      if (gagal.length) $("#isi").prepend(pesan("PDF belum diperbarui: " + gagal.join(", "), "salah"));
+    }, { disabled: true }));
+    pilih.forEach((p) => p.addEventListener("change", () => tombolnya.forEach((b) => { b.disabled = !dipilih().length; })));
+    return [tabel(["Pilih", "Sub order", "Hasil", "Poin", "Catatan"],
+      isi.map((x, i) => [pilih[i], x.sub, IKON[x.status], `${x.no}. ${x.poin}`, x.catatan]),
+      isi.map((x) => x.status)), ...tombolnya];
+  };
+  return el("div", {},
+    t.tampil.length ? daftar(t.tampil, [["Sembunyikan yang dicentang", "sembunyi"],
+      ["Hapus yang dicentang", "hapus", "Hapus permanen temuan yang dicentang?"]]) : pesan("Tidak ada temuan yang tampil.", "baik"),
+    t.sembunyi.length ? el("details", {}, el("summary", {}, `Yang disembunyikan (${t.sembunyi.length})`),
+      daftar(t.sembunyi, [["Tampilkan kembali yang dicentang", null]])) : null);
+}
+
+// ---------------------------------------------------------------- halaman
+const pilihan = { urut: null, cari: "", saring: "Semua", bulan: "" };
+
+function kendali(cari, saring) {
+  const k = [];
+  if (cari) k.push(el("label", {}, "Cari nomor order"), el("input", { type: "text", value: pilihan.cari,
+    onchange: (e) => { pilihan.cari = e.target.value.trim(); buka(halamanKini); } }));
+  k.push(el("label", {}, "Urutkan"), el("select", { onchange: (e) => { pilihan.urut = e.target.value; buka(halamanKini); } },
+    info.urutan.map((u) => el("option", { selected: u === (pilihan.urut || info.urutan[0]) }, u))));
+  if (saring) k.push(el("label", {}, "Tampilkan"), el("select", { onchange: (e) => { pilihan.saring = e.target.value; buka(halamanKini); } },
+    ["Semua", "Hanya ❌", "Hanya ⚠️"].map((s) => el("option", { selected: s === pilihan.saring }, s))));
+  return k;
+}
+const urut = () => pilihan.urut || info.urutan[0];
+
+let formulir = null; // dipertahankan agar file terpilih tidak hilang saat pindah menu
+function buatFormulir() {
+  const berkas = (id, teks, banyak) => [el("label", { for: id }, teks),
+    el("input", { type: "file", id, accept: ".pdf,application/pdf", multiple: banyak })];
+  const f = el("form", { onsubmit: (e) => e.preventDefault() },
+    el("label", { for: "order" }, "Nomor order"),
+    el("input", { type: "text", id: "order", placeholder: "contoh: 27.001-01", maxlength: 10, autocapitalize: "characters" }),
+    berkas("ko", "Kartu order (1 PDF, wajib)", false),
+    berkas("cp", "Cerapan pengujian (boleh banyak sekaligus)", true),
+    berkas("ks", "Konsep sertifikat (boleh banyak sekaligus)", true),
+    berkas("sk", "Konsep surat keterangan (boleh banyak sekaligus)", true),
+    el("div", { class: "redup" }, "PDF, paling besar 50 MB per file."),
+    tombol("Proses", proses, { class: "tombol utama", id: "proses" }),
+    tombol("Kosongkan formulir", () => { formulir = null; hasilKode = null; buka("Evaluasi Baru"); }));
+  return f;
+}
+
+async function proses() {
+  $("#isi").querySelectorAll(":scope > .pesan.salah").forEach((e) => e.remove());
+  const order = formulir.querySelector("#order").value.trim().toUpperCase();
+  const argumen = { order, ko: "", cp: [], ks: [], sk: [] };
+  const berkas = [];
+  for (const jenis of ["ko", "cp", "ks", "sk"]) {
+    [...formulir.querySelector(`#${jenis}`).files].forEach((file, i) => {
+      if (file.size > 50e6) throw new Error(`${file.name} lebih dari 50 MB.`);
+      const jalur = `/tmp/unggah/${jenis}/${i}/${file.name}`;
+      berkas.push([jalur, file]);
+      if (jenis === "ko") argumen.ko = jalur; else argumen[jenis].push(jalur);
+    });
+  }
+  if (!(order && argumen.ko && (argumen.ks.length || argumen.sk.length)))
+    throw new Error("Wajib: nomor order, kartu order, dan konsep sertifikat atau surat keterangan.");
+  if (!/^V?\d{2}\.\d{3}-\d{2}$/.test(order))
+    throw new Error("Format nomor order harus 00.000-00 atau V00.000-00, contoh 27.001-01.");
+  hasilKode = null;
+  await dengan("Menerima file", async () => {
+    bukaLapis("Menerima file", `${berkas.length} file`);
+    await panggil("mulai", argumen, berkas);
+    let r = await panggil("maju");
+    while (!r.selesai) { tampilTahap(r); r = await panggil("maju"); }
+    hasilKode = r.kode;
+    pesanHasil = r.peringatan;
+  });
+  await buka("Evaluasi Baru");
+  $("#kesimpulan")?.scrollIntoView({ behavior: "smooth" });
+}
+
+async function hasil() {
+  const h = await panggil("evaluasi", { kode: hasilKode });
+  const n = (s, k) => String(s.jumlah[k]);
+  return [el("h2", { id: "kesimpulan" }, `Kesimpulan order ${h.order}`), el("div", { class: "redup" }, `Diperiksa: ${h.waktu}`),
+    pesanHasil ? pesan(pesanHasil) : null,
+    tabel(["Sub order", ...["OK", "BEDA", "CEK", "NA", "MANUAL"].map((k) => IKON[k])],
+      h.sub.map((s) => [s.sub, n(s, "OK"), n(s, "BEDA"), n(s, "CEK"), n(s, "NA"), n(s, "MANUAL")])),
+    h.masalah.map((m) => pesan(m)),
+    unduh("Unduh laporan PDF", "pdf", { jenis: "evaluasi", kunci: hasilKode }),
+    el("details", {}, el("summary", {}, "Sembunyikan / hapus temuan"), kelola(h)),
+    h.sub.map((s) => el("details", { open: s.jumlah.BEDA > 0 },
+      el("summary", {}, `${s.sub}  |  ❌ ${s.jumlah.BEDA}  ⚠️ ${s.jumlah.CEK}`),
+      tabel(["No", "Poin", "Hasil", "Catatan", "Kartu order", "Cerapan", "Sertifikat"],
+        s.baris.map((b) => [String(b.no), b.poin, IKON[b.status], b.catatan, String(b.ko), String(b.cp), String(b.ks)]),
+        s.baris.map((b) => b.status))))];
+}
+
+const HALAMAN = {
+  async "Evaluasi Baru"() {
+    formulir ||= buatFormulir();
+    formulir.querySelector("#proses").disabled = !siap;
+    return [el("h2", {}, "Evaluasi Baru"), formulir, siap && hasilKode !== null ? await hasil() : null];
+  },
+
+  async "Riwayat Evaluasi"() {
+    const semua = (await panggil("daftar_riwayat", { urut: urut() })).filter((r) => r.order.includes(pilihan.cari));
+    const ganda = await panggil("order_ganda");
+    const gabung = tombol("Gabung order sama", async () => {
+      if (!confirm(`Gabungkan evaluasi order ${ganda.join(", ")}?\n\nSub order yang diperiksa lebih dari sekali hanya memakai hasil terbaru. ` +
+        "Versi lamanya dihapus dan tidak bisa dikembalikan.")) return;
+      await dengan("Menggabungkan laporan", () => panggil("gabung"));
+      hasilKode = null;
+      await buka(halamanKini);
+      $("#isi").prepend(pesan(`Order ${ganda.join(", ")} sudah digabung.`, "baik"));
+    }, { class: "tombol utama", disabled: !ganda.length });
+    return [el("h2", {}, "Riwayat Evaluasi"),
+      el("div", {}, gabung), el("div", { class: "redup" }, ganda.length ?
+        `Order yang dievaluasi lebih dari sekali: ${ganda.join(", ")}` : "Tidak ada order ganda."),
+      kendali(true), semua.length ? null : pesan("Belum ada evaluasi."),
+      semua.map((r) => el("div", { class: "baris-riwayat" },
+        el("details", { "data-kunci": r.kode },
+          el("summary", {}, `${r.order}  |  ${r.waktu}  |  ${r.sub.length} alat`),
+          el("p", {}, `${jumlah(r.tampil)}  ·  Sub order: ${r.sub.join(", ")}`), kelola(r),
+          unduh("Unduh laporan PDF", "pdf", { jenis: "evaluasi", kunci: r.kode })),
+        tombol("Hapus", async () => {
+          if (!confirm(`Hapus evaluasi ${r.order} (${r.waktu}, ${r.sub.length} alat)?\n\n` +
+            "Datanya juga hilang dari Daftar Order dan Laporan Bulanan. Tidak bisa dikembalikan.")) return;
+          await dengan("Menghapus", () => panggil("hapus_evaluasi", { kode: r.kode }));
+          if (r.kode === hasilKode) hasilKode = null;
+          await buka(halamanKini);
+        }, { class: "tombol hapus" })))];
+  },
+
+  async "Daftar Order Dievaluasi"() {
+    const status = { "Semua": ["BEDA", "CEK"], "Hanya ❌": ["BEDA"], "Hanya ⚠️": ["CEK"] }[pilihan.saring];
+    const saring = (t) => t.filter((x) => status.includes(x.status));
+    const orders = (await panggil("daftar_order", { urut: urut() })).filter((o) => o.order.includes(pilihan.cari))
+      .map((o) => ({ ...o, tampil: saring(o.tampil), sembunyi: saring(o.sembunyi) }))
+      .filter((o) => pilihan.saring === "Semua" || o.tampil.length || o.sembunyi.length);
+    return [el("h2", {}, "Daftar Order Dievaluasi"),
+      el("div", { class: "redup" }, "Hasil terbaru tiap sub order. Hanya ❌ dan ⚠️ yang dirinci."),
+      kendali(true, true), orders.length ? null : pesan("Belum ada order."),
+      orders.map((o) => el("details", { "data-kunci": o.order },
+        el("summary", {}, `${o.order}  |  ${o.alat} alat  |  terakhir ${o.waktu}`),
+        el("p", {}, jumlah(o.tampil)), kelola(o),
+        unduh("Unduh laporan order (PDF)", "pdf", { jenis: "order", kunci: o.order }))),
+      orders.length ? [unduh("Unduh rekap semua order (PDF)", "pdf", { jenis: "rekap" }),
+        unduh("Unduh CSV (Excel)", "csv_temuan", { jenis: "order" })] : null];
+  },
+
+  async "Laporan Bulanan"() {
+    const b = await panggil("bulanan", { bulan: pilihan.bulan, urut: urut() });
+    if (!b.bulan) return [el("h2", {}, "Laporan Bulanan"), pesan("Belum ada evaluasi.")];
+    const bermasalah = b.order.filter((o) => o.tampil.length).length;
+    return [el("h2", {}, "Laporan Bulanan"),
+      el("div", { class: "redup" }, "Satu order masuk ke bulan pemeriksaan terakhirnya. Hanya order yang masih punya ❌ atau ⚠️."),
+      el("label", {}, "Bulan evaluasi"),
+      el("select", { onchange: (e) => { pilihan.bulan = e.target.value; buka(halamanKini); } },
+        b.pilihan.map((p) => el("option", { value: p.kunci, selected: p.kunci === b.bulan }, p.nama))),
+      kendali(false),
+      b.order.map((o) => el("details", { "data-kunci": o.order },
+        el("summary", {}, `${o.order}  |  terakhir ${o.waktu}`), el("p", {}, jumlah(o.tampil)), kelola(o))),
+      el("p", {}, `${b.jumlah_order} order dievaluasi, ${bermasalah} masih ada temuan atau ragu-ragu.`),
+      unduh("Unduh laporan bulanan (PDF)", "pdf", { jenis: "bulan", kunci: b.bulan }),
+      unduh("Unduh CSV (Excel)", "csv_temuan", { jenis: "bulan", kunci: b.bulan })];
+  },
+
+  async "Daftar Alat & Masa Berlaku"() {
+    const alat = await panggil("baca_alat");
+    const huruf = (n) => n.replace(/\b\w/g, (h) => h.toUpperCase());
+    return [el("h2", {}, "Daftar Alat & Masa Berlaku"),
+      tabel(["No", "Nama alat", "Kelas", "Masa berlaku", "Database Pemeriksaan"], alat.map((a, i) => [String(i + 1), huruf(a.nama),
+        a.kelas || "Semua", a.tahun ? `${a.tahun} tahun` : "Tanpa masa berlaku",
+        a.versi === "-" ? "Ada (tanpa nomor versi)" : a.versi ? `ver ${a.versi}` : "Belum ada"]))];
+  },
+
+  async "Aturan & Referensi"() {
+    const teks = el("textarea", { rows: 8 }, (await panggil("baca_referensi")).join("\n"));
+    return [el("h2", {}, "Aturan & Referensi"), el("label", {}, "Teks resmi Metode (satu per baris)"), teks,
+      el("div", {}, tombol("Simpan teks resmi", async () => {
+        await panggil("simpan_referensi", { isi: teks.value.split("\n") });
+        $("#isi").append(pesan("Tersimpan.", "baik"));
+      })),
+      el("h2", {}, "Poin yang diperiksa"), tabel(["No", "Poin"], info.poin.map((p, i) => [String(i + 1), p]))];
+  },
+
+  async "Penyimpanan"() {
+    info = await panggil("info");
+    const lama = el("select", {}, [["Lebih dari 1 tahun", 365], ["Lebih dari 90 hari", 90], ["Lebih dari 30 hari", 30], ["Semua", 0]]
+      .map(([t, v]) => el("option", { value: v }, t)));
+    return [el("h2", {}, "Penyimpanan"),
+      el("p", {}, `Tersimpan ${info.evaluasi} evaluasi (${info.ukuran_mb} MB) di browser perangkat ini. Dokumen asli tidak disimpan.`),
+      el("p", { class: "redup" }, "File PDF: " + (info.pdf.join(", ") || "belum ada")),
+      el("p", { class: "redup" }, "Menghapus data situs di browser ikut menghapus riwayat. Unduh PDF yang penting."),
+      tombol("Buat ulang semua PDF", async () => {
+        const gagal = await dengan("Menyusun PDF", () => panggil("perbarui_pdf"));
+        await buka(halamanKini);
+        $("#isi").append(pesan(gagal.length ? "Gagal: " + gagal.join(", ") : "PDF diperbarui.", gagal.length ? "salah" : "baik"));
+      }),
+      el("label", {}, "Hapus riwayat"), lama,
+      el("div", {}, tombol("Hapus", async () => {
+        if (!confirm(`Hapus riwayat: ${lama.selectedOptions[0].text}? Tidak bisa dikembalikan.`)) return;
+        const n = await dengan("Menghapus", () => panggil("hapus_lama", { hari: Number(lama.value) }));
+        hasilKode = null;
+        await buka(halamanKini);
+        $("#isi").append(pesan(`${n} evaluasi dihapus.`, "baik"));
+      }))];
+  },
+
+  async "Panduan"() {
+    return [el("h2", {}, "Panduan"), el("ol", {},
+      el("li", {}, "Buka Evaluasi Baru, isi nomor order, pilih kartu order, cerapan, konsep sertifikat, dan (bila ada) surat keterangan."),
+      el("li", {}, "Klik Proses. Hasil otomatis masuk Riwayat Evaluasi."),
+      el("li", {}, "Di Riwayat, Gabung order sama menyatukan pemeriksaan bernomor order sama; per sub order dipakai yang terbaru."),
+      el("li", {}, "Temuan yang ternyata benar: centang lalu Sembunyikan (bisa ditampilkan lagi) atau Hapus (permanen). Berlaku di semua menu."),
+      el("li", {}, "Nama file harus memuat nomor sub order, contoh 26.001-01.01.pdf.")),
+      el("p", {}, "✅ sesuai, ❌ tidak cocok, ⚠️ ragu-ragu (periksa manual), ➖ tidak berlaku, ☑️ sudah dicek manual."),
+      el("p", { class: "redup" }, "Paraf hanya diperiksa ada atau tidaknya. PDF hasil scan tidak bisa diperiksa. Dokumen diproses di perangkat ini dan tidak dikirim ke server.")];
+  },
+};
+
+let halamanKini = "Evaluasi Baru";
+async function buka(nama, tetapTerbuka = false) {
+  // kotak yang sedang terbuka tetap terbuka setelah temuan disembunyikan
+  const terbuka = tetapTerbuka ? [...document.querySelectorAll("details[data-kunci][open]")].map((d) => d.dataset.kunci) : [];
+  const gulir = scrollY;
+  halamanKini = nama;
+  [...$("#menu").children].forEach((b) => b.classList.toggle("aktif", b.textContent === nama));
+  if (!siap && nama !== "Evaluasi Baru" && nama !== "Panduan") return $("#isi").replaceChildren(pesan("Tunggu sampai aplikasi siap."));
+  await jalankan(async () => {
+    const isi = await HALAMAN[nama]();
+    if (halamanKini !== nama) return;
+    $("#isi").replaceChildren(...isi.flat(3).filter(Boolean));
+    document.querySelectorAll("details[data-kunci]").forEach((d) => { if (terbuka.includes(d.dataset.kunci)) d.open = true; });
+    if (tetapTerbuka) scrollTo(0, gulir);
+  });
+}
+
+$("#menu").append(...Object.keys(HALAMAN).map((n) => el("button", { type: "button", onclick: () => buka(n) }, n)));
+buka("Evaluasi Baru");
