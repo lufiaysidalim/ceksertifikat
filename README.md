@@ -40,3 +40,4 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.017: cek 25 dan 26 digabung menjadi tabel hasil pengujian; stabilo pada bagian bermasalah (hilang bila temuan disembunyikan/dihapus); kelas anak timbangan per butir dibandingkan.
 - v b0.018: kelas anak timbangan "F 2" di sertifikat dianggap sama dengan F2; temuan kelas berulang ditulis satu kali.
 - v b0.019: beda keterangan jenis (Digital/Analog/Vernier/Dial) pada model stopwatch dan jangka sorong, serta beda penulisan nominal termometer/thermohygrometer, menjadi ragu-ragu.
+- v b0.020: suhu/kelembapan cerapan berdesimal koma terbaca; tahun tanggal verifikasi, pengujian, paraf, tanda tangan, dan nomor sertifikat harus sama dengan tahun nomor order.

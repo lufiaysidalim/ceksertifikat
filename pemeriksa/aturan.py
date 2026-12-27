@@ -381,8 +381,8 @@ def periksa(sub, ko, cp, ks):
         harus = "IN" if "balai standardisasi metrologi legal regional ii" in kunci(ks["pemilik"]) else "EX"
         if m[2] != harus:
             masalah.append(f"kode seharusnya {harus}")
-        if ttd and (int(m[3]), int(m[4])) != (ttd.month, ttd.year):
-            masalah.append("bulan/tahun tidak sesuai tanggal tanda tangan")
+        if ttd and int(m[3]) != ttd.month:  # tahunnya dicocokkan dengan nomor order
+            masalah.append("bulan tidak sesuai tanggal tanda tangan")
     if ks["no_sert"] != ks["no_sert_h2"]:
         masalah.append("nomor halaman 1 dan 2 berbeda")
     tambah(_baris(28, BEDA if masalah else OK, ks=ks["no_sert"], catatan="; ".join(masalah)))
@@ -421,7 +421,39 @@ def periksa(sub, ko, cp, ks):
         return _baris(43, OK if sesuai else CEK, cp=", ".join(f"ver {v}" for v in c.get("versi", [])),
                       catatan=catatan)
     dari_cp(43, versi)
+    _cek_tahun(hasil, sub, c if ada_cp else {}, ks)
     return hasil
+
+
+def _cek_tahun(hasil, sub, c, ks):
+    """Semua tanggal dan nomor sertifikat harus setahun dengan nomor order (26.xxx = 2026)."""
+    order = re.match(r"V?(\d\d)\.\d{3}", sub)
+    if not order:
+        return
+    tahun = 2000 + int(order[1])
+    paraf = [(f"tanggal paraf {o['peran']}", o["tanggal"])
+             for blok in c.get("pengesahan") or [] for o in blok["orang"]]
+    nomor = lambda v: (re.search(r"/(\d{4})$", v or "") or [None, None])[1]
+    periksa_di = {
+        17: [("tanggal verifikasi di sertifikat", ks["tanggal"]), ("tanggal pengujian di cerapan", c.get("tanggal"))],
+        28: [("nomor sertifikat halaman 1", ks["no_sert"]), ("nomor sertifikat halaman 2", ks["no_sert_h2"])],
+        29: [("tanggal tanda tangan sertifikat", ks["tgl_ttd"])],
+        35: [("tanggal pengujian", c.get("tanggal")), *paraf],
+    }
+    for b in hasil:
+        salah = []
+        for label, isi in periksa_di.get(b["no"], []):
+            if b["no"] == 28:
+                ada = [int(nomor(isi))] if nomor(isi) else []
+            else:
+                ada = [d.year for d in kandidat(isi)]
+            if ada and tahun not in ada:
+                salah.append(f"Tahun {ada[0]} pada {label} tidak sesuai tahun order ({tahun}).")
+        if salah:
+            lama = "" if b["status"] == OK or b["no"] == 29 or "belum diunggah" in b["catatan"] else b["catatan"]
+            b.update(status=BEDA, catatan="\n".join(dict.fromkeys(filter(None, [lama, *salah]))))
+            if b["no"] == 17:
+                b.update(ks=b["ks"] or ks["tanggal"])
 
 
 def _pengesahan(c, acuan):

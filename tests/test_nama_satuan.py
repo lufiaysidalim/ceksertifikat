@@ -78,3 +78,27 @@ def test_temuan_penulisan_jadi_ragu():
     assert status("Stopwatch", "HS- 80TW", "Digital / HS-80TW", "0-3600 s", "0 - 3600 s") == ("CEK", "OK")
     assert status("Thermohygrometer", "-", "-", "- / 2 C; - / 2 % RH", "- / 2 °C - / 2 %RH") == ("OK", "CEK")
     assert status("Stopwatch", "HS-80TW", "Digital / HS-70W", "1 s", "2 s") == ("BEDA", "BEDA")
+
+
+def test_suhu_desimal_koma():
+    import re
+
+    from pemeriksa.cerapan import _cari
+    assert _cari(r"Suhu Ruangan.*?\(([\d.,]+ ?± ?[\d.,]+)\)", "Suhu Ruangan 20,3 20,5 (20,5 ± 0,9) °C") == "20,5 ± 0,9"
+
+
+def test_tahun_harus_sama_dengan_order():
+    import copy
+
+    from pemeriksa.aturan import periksa
+    from test_aturan import KO, KS
+
+    def baris(**ubah):
+        ks = copy.deepcopy(KS)
+        ks.update(ubah)
+        return {b["no"]: b for b in periksa("26.001-01.01", copy.deepcopy(KO), None, ks)}
+
+    h = baris(tgl_ttd="22 Oktober 2025", tanggal="13 Oktober 2025")
+    assert h[29]["status"] == h[17]["status"] == "BEDA" and "tahun order (2026)" in h[29]["catatan"]
+    h = baris(no_sert="1/PKTN.4.2/025/EX/10/2025", no_sert_h2="1/PKTN.4.2/025/EX/10/2026")
+    assert h[28]["status"] == "BEDA" and "halaman 1" in h[28]["catatan"]
