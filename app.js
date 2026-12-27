@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.013";
+const VERSI = "b0.014";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 

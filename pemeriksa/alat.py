@@ -15,10 +15,9 @@ BAWAAN = [
 
 # Versi cerapan yang sudah dipakai menyusun database pemeriksaan (tulisan "ver"/"rev" di cerapan).
 # Berlaku untuk semua kelas. Nama alat yang tidak ada di sini = belum ada di database.
-_BEJANA_GELAS = "26.07.16 (bejana), 26.01.26 (gelas)"
 VERSI_CERAPAN = {
     "mass comparator": "26.01.07", "anak timbangan": "26.11.17", "timbangan": "26.06.10",
-    "bejana ukur": _BEJANA_GELAS, "gelas ukur": _BEJANA_GELAS, "labu ukur": _BEJANA_GELAS,
+    "bejana ukur": "26.07.16", "gelas ukur": "26.01.26", "labu ukur": "26.01.26",
     "thermohygro": "-",  # cerapannya tidak mencantumkan versi
     "komparator sidang": "26.06.10", "mistar baja": "26.06.10", "tongkat ukur": "26.06.10",
     "bourje": "26.06.10", "salib ukur": "26.06.10",
