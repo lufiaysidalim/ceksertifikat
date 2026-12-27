@@ -96,5 +96,8 @@ def langkah(order, file_ko, files_cp, files_ks, files_sk=()):
     belum = [f"{ko['order']}.{n:02d}" for n in ko["alat"] if f"{ko['order']}.{n:02d}" not in data]
     if belum:
         masalah.append("Belum diperiksa (file tidak diunggah/gagal): " + ", ".join(belum))
-    yield 1.0, "Proses menyusun dan menyimpan laporan", {"tahap": "laporan"}
+    # kepala kartu order: disimpan bersama hasil, dipakai menu Cetak KUHPV
+    kepala = {k: ko.get(k, "") for k in ("tgl_order", "pemilik", "alamat")}
+    kepala["sub_ko"] = [f"{ko['order']}.{n:02d}" for n in sorted(ko["alat"])]
+    yield 1.0, "Proses menyusun dan menyimpan laporan", {"tahap": "laporan", "kepala": kepala}
     return data, masalah

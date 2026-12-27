@@ -1,9 +1,6 @@
 """Poin pemeriksaan. Status: OK, BEDA, CEK (perlu dilihat manusia), NA."""
-import difflib
 import json
-import os
 import re
-from pathlib import Path
 
 from . import ejaan
 from .sorot import angka_teks, tabel_hasil
@@ -37,9 +34,6 @@ SINGKATAN = {
     r"\bBSN\b": "Badan Standardisasi Nasional",
     r"\bSNSU\b": "Standar Nasional Satuan Ukuran",
 }
-REFERENSI = (Path(os.environ["PEMERIKSA_DATA"]) / "referensi.json" if os.environ.get("PEMERIKSA_DATA")
-             else Path(__file__).with_name("referensi.json"))
-
 
 def _baris(no, status, ko="-", cp="-", ks="-", catatan=""):
     return {"no": no, "poin": NAMA_POIN[no - 1], "status": status,
@@ -101,7 +95,7 @@ def _panjang(s):
 
 
 def _typo(s):
-    """Cek tanda baca umum; bila referensi.json diisi, bandingkan juga dengan teks resmi."""
+    """Cek tanda baca dan kata ganda."""
     temuan = []
     if s.count("“") != s.count("”") or s.count('"') % 2:
         temuan.append("tanda kutip tidak berpasangan")
@@ -110,13 +104,6 @@ def _typo(s):
     m = re.search(r"\b(\w{3,}) \1\b", s, re.I)
     if m:
         temuan.append(f"kata ganda '{m[1]}'")
-    resmi = json.loads(REFERENSI.read_text(encoding="utf-8")) if REFERENSI.exists() else []
-    for teks in resmi:
-        a, b = rapi(teks), rapi(s)
-        sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
-        for op, i1, i2, j1, j2 in sm.get_opcodes() if sm.ratio() > .9 else []:
-            if op != "equal":
-                temuan.append(f"beda dari teks resmi: '{a[i1:i2]}' → '{b[j1:j2]}'")
     return temuan
 
 

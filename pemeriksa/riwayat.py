@@ -83,11 +83,13 @@ def tersembunyi(order, data):
     return [x for x in _temuan_mentah(order, data) if t.get(x["kunci"], {}).get("aksi") == "sembunyi"]
 
 
-def simpan(order, data, masalah, waktu=None, perbarui=True):
+def simpan(order, data, masalah, waktu=None, perbarui=True, kepala=None):
     FOLDER.mkdir(exist_ok=True)
     waktu = waktu or datetime.now()
     kode = f"{waktu:%Y%m%d-%H%M%S-%f}_{re.sub(r'[^0-9A-Za-z.-]', '_', order)}"
     isi = {"order": order, "waktu": waktu.isoformat(timespec="seconds"), "masalah": masalah, "data": data}
+    if kepala:
+        isi["kepala"] = kepala
     (FOLDER / f"{kode}.json").write_text(json.dumps(isi, ensure_ascii=False, default=str), encoding="utf-8")
     if perbarui:
         perbarui_pdf({order})
@@ -158,7 +160,8 @@ def gabung():
         if belum - set(data):
             masalah.append(BELUM + ", ".join(sorted(belum - set(data))))
         # tulis gabungan dulu, baru hapus yang lama
-        baru = simpan(order, data, masalah, datetime.fromisoformat(lama[0]["waktu"]), perbarui=False)
+        baru = simpan(order, data, masalah, datetime.fromisoformat(lama[0]["waktu"]), perbarui=False,
+                      kepala=next((r["kepala"] for r in lama if r.get("kepala")), None))
         for r in lama:
             if r["kode"] != baru:
                 hapus(r["kode"], perbarui=False)
@@ -255,6 +258,22 @@ def perbarui_pdf(orders=None):
         except OSError:
             gagal.append(nama)
     return gagal
+
+
+def kepala_order(order):
+    """Data kartu order dari evaluasi terbaru. Riwayat lama: diambil dari kolom kartu order (poin 2, 4, 5)."""
+    milik = [r for r in daftar() if r["order"] == order]  # terbaru di depan
+    for r in milik:
+        if r.get("kepala"):
+            return dict(r["kepala"])
+    hasil = {"tgl_order": "", "pemilik": "", "alamat": "", "sub_ko": []}
+    for r in milik:
+        for baris in r["data"].values():
+            for b in baris:
+                kunci_ko = {2: "tgl_order", 4: "pemilik", 5: "alamat"}.get(b["no"])
+                if kunci_ko and not hasil[kunci_ko] and b.get("ko", "-") != "-":
+                    hasil[kunci_ko] = b["ko"]
+    return hasil
 
 
 def hapus(kode, perbarui=True):

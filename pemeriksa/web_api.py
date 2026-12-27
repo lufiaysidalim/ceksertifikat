@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .sorot import siapkan
-from . import alat, aturan, riwayat
+from . import alat, aturan, kuhpv, riwayat
 from .laporan import buat_pdf, hitung
 from .proses import langkah
 from .util import NAMA_BULAN
@@ -18,6 +18,7 @@ UNGGAH = Path("/tmp/unggah")
 KELUAR = Path("/tmp/keluar")
 _kerja = None  # evaluasi yang sedang berjalan
 _terakhir = None  # hasil terakhir, bila tidak tersimpan di riwayat
+_kepala = None  # kepala kartu order evaluasi berjalan
 
 
 def panggil(op, argumen):
@@ -30,7 +31,8 @@ def panggil(op, argumen):
 # ---------------------------------------------------------------- evaluasi
 def mulai(order, ko, cp, ks, sk):
     """ko/cp/ks/sk: jalur berkas yang sudah ditulis halaman web ke UNGGAH."""
-    global _kerja
+    global _kerja, _kepala
+    _kepala = None
     order = order.strip()
     if not (order and ko and (ks or sk)):
         raise ValueError("Wajib: nomor order, kartu order, dan konsep sertifikat atau surat keterangan.")
@@ -45,10 +47,11 @@ def mulai(order, ko, cp, ks, sk):
 
 def maju():
     """Satu langkah. Balasan berisi rincian pekerjaan BERIKUTNYA, atau hasil bila selesai."""
-    global _kerja, _terakhir
+    global _kerja, _terakhir, _kepala
     order, gen, dibuka = _kerja
     try:
         _, pesan, rincian = next(gen)
+        _kepala = rincian.pop("kepala", _kepala)
         return {"selesai": False, "pesan": pesan, **rincian}
     except StopIteration as s:
         data, masalah = s.value
@@ -58,7 +61,7 @@ def maju():
         peringatan = ""
         if data:
             try:
-                _terakhir["kode"] = riwayat.simpan(order, data, masalah, waktu)
+                _terakhir["kode"] = riwayat.simpan(order, data, masalah, waktu, kepala=_kepala)
             except OSError as e:
                 peringatan = f"Laporan tidak bisa disimpan ke riwayat: {e}"
         _bersihkan()
@@ -153,6 +156,29 @@ def hapus_lama(hari):
     return riwayat.hapus_lama(hari)
 
 
+# ---------------------------------------------------------------- form KUHPV
+def _halaman_kuhpv(order):
+    subs = riwayat.per_order().get(order)
+    if not subs:
+        raise ValueError("Order ini tidak ada lagi di riwayat.")
+    return [(sub, riwayat.temuan(order, {sub: baris})) for sub, (baris, _) in sorted(subs.items())]
+
+
+def data_kuhpv(order):
+    halaman = _halaman_kuhpv(order)
+    kepala = riwayat.kepala_order(order)
+    sudah = {sub for sub, _ in halaman}
+    kepala["tgl_order"] = kuhpv.tulis_hari(kepala.get("tgl_order"))
+    return {"kepala": kepala, "belum": [s for s in kepala.pop("sub_ko", []) if s not in sudah],
+            "halaman": [{"sub": sub, "tidak": [kode for kode, _, kena in kuhpv.jawaban(t) if kena],
+                         "ragu": sum(x["status"] == "CEK" for x in t)} for sub, t in halaman]}
+
+
+def cetak_kuhpv(order, kepala, isian):
+    nama = f"kuhpv{riwayat.nama_order(order)[len('laporanorder'):]}"
+    return _tulis(nama, kuhpv.buat_pdf(kepala, _halaman_kuhpv(order), isian))
+
+
 # ---------------------------------------------------------------- unduhan
 def _tulis(nama, isi):
     KELUAR.mkdir(parents=True, exist_ok=True)
@@ -201,21 +227,10 @@ def baca_alat():
     return alat.daftar()
 
 
-def baca_referensi():
-    f = aturan.REFERENSI
-    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
-
-
-def simpan_referensi(isi):
-    aturan.REFERENSI.parent.mkdir(exist_ok=True)
-    aturan.REFERENSI.write_text(json.dumps([x.strip() for x in isi if x.strip()], ensure_ascii=False),
-                                encoding="utf-8")
-
-
 def perbarui_pdf():
     return riwayat.perbarui_pdf()
 
 
 OPERASI = {f.__name__: f for f in (
     mulai, maju, evaluasi, order_ganda, gabung, daftar_riwayat, daftar_order, bulanan, atur, hapus_evaluasi, hapus_lama, pdf,
-    csv_temuan, info, baca_alat, baca_referensi, simpan_referensi, perbarui_pdf)}
+    csv_temuan, info, baca_alat, perbarui_pdf, data_kuhpv, cetak_kuhpv)}

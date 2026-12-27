@@ -50,3 +50,5 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.027: poin SK Nama Pemilik dan Alamat Pemilik dihapus; nomor diurutkan ulang (36 Versi Cerapan, 37-46 SK).
 - v b0.028: surat keterangan: hasil pengujian dan ketidakpastian digabung dalam tabel (43-44); tanggal, ejaan, dasar keputusan menjadi 45-47.
 - v b0.029: timbangan elektronik (desimal koma, tanpa imbuh, tare, eksentrisitas, repeatability, paraf), jangka sorong titik tak diuji, termometer gelas, kartu order tanggal "02 April 2026".
+- v b0.030: menu "Poin Pemeriksaan" (isian teks resmi Metode dihapus), "Daftar Order", "Daftar Alat".
+- v b0.031: menu "Cetak KUHPV" (satu halaman per sub order, mengikuti temuan yang masih tampil).

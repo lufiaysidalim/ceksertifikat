@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.029";
+const VERSI = "b0.031";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -162,7 +162,9 @@ function kelola(t) {
 }
 
 // ---------------------------------------------------------------- halaman
-const pilihan = { urut: null, cari: "", saring: "Semua", bulan: "" };
+const pilihan = { urut: null, cari: "", saring: "Semua", bulan: "", order: "" };
+// nama dan NIP hanya diingat di browser ini, tidak ikut ke GitHub
+const bacaPetugas = () => { try { return JSON.parse(localStorage.getItem("kuhpv")) || {}; } catch { return {}; } };
 
 function kendali(cari, saring) {
   const k = [];
@@ -274,13 +276,13 @@ const HALAMAN = {
         }, { class: "tombol hapus" })))];
   },
 
-  async "Daftar Order Dievaluasi"() {
+  async "Daftar Order"() {
     const status = { "Semua": ["BEDA", "CEK"], "Hanya ❌": ["BEDA"], "Hanya ⚠️": ["CEK"] }[pilihan.saring];
     const saring = (t) => t.filter((x) => status.includes(x.status));
     const orders = (await panggil("daftar_order", { urut: urut() })).filter((o) => o.order.includes(pilihan.cari))
       .map((o) => ({ ...o, tampil: saring(o.tampil), sembunyi: saring(o.sembunyi) }))
       .filter((o) => pilihan.saring === "Semua" || o.tampil.length || o.sembunyi.length);
-    return [el("h2", {}, "Daftar Order Dievaluasi"),
+    return [el("h2", {}, "Daftar Order"),
       el("div", { class: "redup" }, "Hasil terbaru tiap sub order. Hanya ❌ dan ⚠️ yang dirinci."),
       kendali(true, true), orders.length ? null : pesan("Belum ada order."),
       orders.map((o) => el("details", { "data-kunci": o.order },
@@ -308,23 +310,70 @@ const HALAMAN = {
       unduh("Unduh CSV (Excel)", "csv_temuan", { jenis: "bulan", kunci: b.bulan })];
   },
 
-  async "Daftar Alat & Masa Berlaku"() {
+  async "Cetak KUHPV"() {
+    const orders = (await panggil("daftar_order", { urut: info.urutan[2] })).map((o) => o.order);
+    const judul = el("h2", {}, "Cetak KUHPV");
+    if (!orders.length) return [judul, pesan("Belum ada order. Periksa dulu lewat Evaluasi Baru.")];
+    if (!orders.includes(pilihan.order)) pilihan.order = orders[orders.length - 1];
+    const d = await panggil("data_kuhpv", { order: pilihan.order });
+    const simpanan = bacaPetugas();
+    const masukan = {};
+    const isi = (kunci, teks, tipe, nilai) => {
+      masukan[kunci] = el("input", { type: tipe, id: `k_${kunci}`, value: nilai || "" });
+      return [el("label", { for: `k_${kunci}` }, teks), masukan[kunci]];
+    };
+    const bentuk = el("form", { onsubmit: (e) => e.preventDefault() },
+      isi("tgl_order", "Tanggal order (dari kartu order)", "text", d.kepala.tgl_order),
+      isi("pemilik", "Nama instansi", "text", d.kepala.pemilik),
+      isi("alamat", "Alamat", "text", d.kepala.alamat),
+      el("h3", {}, "Diperiksa oleh"),
+      isi("tgl_periksa", "Tanggal pemeriksaan", "date", simpanan.tgl_periksa),
+      isi("nama", "Nama pemeriksa", "text", simpanan.nama),
+      isi("nip", "NIP pemeriksa", "text", simpanan.nip),
+      el("h3", {}, "Mengetahui, Ketua Tim Bimbingan Mutu"),
+      isi("tgl_ketua", "Tanggal", "date", simpanan.tgl_ketua),
+      isi("ketua", "Nama", "text", simpanan.ketua),
+      isi("nip_ketua", "NIP", "text", simpanan.nip_ketua));
+    const kosong7f = el("input", { type: "checkbox", id: "k_7f", checked: simpanan.kosong_7f });
+    const ragu = d.halaman.reduce((n, h) => n + h.ragu, 0);
+    const cetak = tombol("Unduh PDF KUHPV", async () => {
+      const nilai = Object.fromEntries(Object.entries(masukan).map(([k, e]) => [k, e.value.trim()]));
+      const belum = Object.entries(masukan).filter(([k]) => !nilai[k]);
+      if (belum.length) { belum[0][1].focus(); throw new Error("Semua isian wajib diisi."); }
+      if (nilai.tgl_ketua < nilai.tgl_periksa &&
+        !confirm("Tanggal Ketua Tim lebih awal daripada tanggal pemeriksaan. Tetap cetak?")) return;
+      const { tgl_order, pemilik, alamat, ...petugas } = nilai;
+      petugas.kosong_7f = kosong7f.checked;
+      try { localStorage.setItem("kuhpv", JSON.stringify(petugas)); } catch { /* tidak disimpan */ }
+      simpanBerkas(await dengan("Menyusun form KUHPV", () => panggil("cetak_kuhpv",
+        { order: pilihan.order, kepala: { tgl_order, pemilik, alamat }, isian: petugas })));
+    }, { class: "tombol utama" });
+    return [judul,
+      el("label", {}, "Nomor order"),
+      el("select", { onchange: (e) => { pilihan.order = e.target.value; buka(halamanKini); } },
+        orders.map((o) => el("option", { selected: o === pilihan.order }, o))),
+      d.belum.length ? pesan(`Belum diperiksa, jadi tidak ikut dicetak: ${d.belum.join(", ")}`) : null,
+      bentuk,
+      el("label", { class: "pilih" }, kosong7f, " Kosongkan poin 7f (MPE & CMC), diisi manual"),
+      el("p", { class: "redup" }, "Poin 7f belum diperiksa otomatis oleh aplikasi."),
+      el("h3", {}, `Isi form: ${d.halaman.length} halaman`),
+      ragu ? pesan(`${ragu} temuan ⚠️ ikut dicetak sebagai TIDAK. Bila ternyata benar, sembunyikan dulu di Daftar Order.`) : null,
+      tabel(["Halaman", "Sub order", "Dicentang TIDAK"], d.halaman.map((h, i) =>
+        [String(i + 1), h.sub, h.tidak.join(", ") || "tidak ada (semua YA)"])),
+      cetak];
+  },
+
+  async "Daftar Alat"() {
     const alat = await panggil("baca_alat");
     const huruf = (n) => n.replace(/\b\w/g, (h) => h.toUpperCase());
-    return [el("h2", {}, "Daftar Alat & Masa Berlaku"),
+    return [el("h2", {}, "Daftar Alat"),
       tabel(["No", "Nama alat", "Kelas", "Masa berlaku", "Database Pemeriksaan"], alat.map((a, i) => [String(i + 1), huruf(a.nama),
         a.kelas || "Semua", a.tahun ? `${a.tahun} tahun` : "Tanpa masa berlaku",
         a.versi === "-" ? "Ada (tanpa nomor versi)" : a.versi ? `ver ${a.versi}` : "Belum ada"]))];
   },
 
-  async "Aturan & Referensi"() {
-    const teks = el("textarea", { rows: 8 }, (await panggil("baca_referensi")).join("\n"));
-    return [el("h2", {}, "Aturan & Referensi"), el("label", {}, "Teks resmi Metode (satu per baris)"), teks,
-      el("div", {}, tombol("Simpan teks resmi", async () => {
-        await panggil("simpan_referensi", { isi: teks.value.split("\n") });
-        $("#isi").append(pesan("Tersimpan.", "baik"));
-      })),
-      el("h2", {}, "Poin yang diperiksa"), tabel(["No", "Poin"], info.poin.map((p, i) => [String(i + 1), p]))];
+  async "Poin Pemeriksaan"() {
+    return [el("h2", {}, "Poin Pemeriksaan"), tabel(["No", "Poin"], info.poin.map((p, i) => [String(i + 1), p]))];
   },
 
   async "Penyimpanan"() {
@@ -357,6 +406,7 @@ const HALAMAN = {
       el("li", {}, "Di Riwayat, Gabung order sama menyatukan pemeriksaan bernomor order sama; per sub order dipakai yang terbaru."),
       el("li", {}, "Temuan yang ternyata benar: centang lalu Sembunyikan (bisa ditampilkan lagi) atau Hapus (permanen). Berlaku di semua menu."),
       el("li", {}, "Nama file harus memuat nomor sub order, contoh 26.001-01.01.pdf.")),
+      el("p", {}, "Cetak KUHPV: satu halaman per sub order yang sudah diperiksa. Temuan yang disembunyikan atau dihapus tidak ikut."),
       el("p", {}, "✅ sesuai, ❌ tidak cocok, ⚠️ ragu-ragu (periksa manual), ➖ tidak berlaku, ☑️ sudah dicek manual."),
       el("p", { class: "redup" }, "Paraf hanya diperiksa ada atau tidaknya. PDF hasil scan tidak bisa diperiksa. Dokumen diproses di perangkat ini dan tidak dikirim ke server.")];
   },
