@@ -28,6 +28,10 @@ def _pecah(jenis, label):
         "gelas_ukur": r"(basah|kering) (.*)",
         "bejana": r"(Volume Sebenarnya|Ketidakpastian|Nilai Skala Utama|Kepekaan Leher) (.*)",
         "mass_comparator": r"(repeatability|sensitivitas|eksentrisitas) (.*)",
+        "jangka_sorong": r"(sisi tajam|sisi datar|rahang internal|kedalaman|lain) (.*)",
+        "bourje": r"(Diameter besar|Diameter|Kedalaman): (.*)",
+        "neraca": r"(Nilai Skala|Ketidaktetapan|Perbandingan Lengan): (.*)",
+        "bath": r"(Penunjukan|Koreksi|Homogenitas|Stabilitas|Variasi): (.*)",
     }.get(jenis)
     m = re.fullmatch(pola, label) if pola else None
     if not m:
@@ -42,6 +46,8 @@ def _pecah(jenis, label):
         nama = f"Koreksi {nama}"
     elif jenis == "gelas_ukur":
         nama = f"Pengujian {nama}"
+    elif jenis == "jangka_sorong":
+        nama = "Pemeriksaan lain" if nama == "lain" else nama.capitalize()
     elif jenis == "bejana":
         nama = "Volume Sebenarnya" if nama == "Ketidakpastian" else nama
     else:

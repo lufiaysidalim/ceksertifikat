@@ -10,6 +10,8 @@ BAWAAN = [
     ("labu ukur", "", 3), ("gelas ukur", "", 3), ("thermohygro", "", 2),
     ("jangka sorong", "", 2), ("komparator sidang", "", 2), ("mistar baja", "", 2), ("bourje", "", 2), ("salib ukur", "", 2),
     ("stopwatch", "", 1), ("tongkat ukur", "", 1), ("termometer", "", 1),
+    ("neraca", "", 1), ("anak timbangan bidur", "M1, M2, M3", 1),
+    ("low temperature calibration bath", "", 1), ("high temperature calibration bath", "", 1),
 ]
 
 
@@ -19,6 +21,8 @@ BAWAAN = [
 VERSI_DATABASE = {
     "mass_comparator": ["26.01.07"], "anak_timbangan": ["26.11.17"], "timbangan": ["26.06.10"],
     "bejana": ["26.07.16"], "gelas_ukur": ["26.01.26"], "tongkat": ["26.06.10"], "salib": ["26.06.10"],
+    "jangka_sorong": ["26.06.10"], "bourje": ["26.01.01"], "neraca": ["26.01.05"],
+    "bidur": ["26.06.10"], "bath": ["26.01.06"],
     "stopwatch": ["26.06.10"], "termometer": ["26.07.02"], "thermohygro": [],
 }
 # nama alat di daftar -> form cerapannya (yang tidak tercantum = belum ada di database)
@@ -26,7 +30,9 @@ FORM = {
     "mass comparator": "mass_comparator", "anak timbangan": "anak_timbangan", "timbangan": "timbangan",
     "bejana ukur": "bejana", "gelas ukur": "gelas_ukur", "labu ukur": "gelas_ukur",
     "komparator sidang": "tongkat", "mistar baja": "tongkat", "tongkat ukur": "tongkat",
-    "bourje": "salib", "salib ukur": "salib", "stopwatch": "stopwatch", "termometer": "termometer",
+    "bourje": "bourje", "jangka sorong": "jangka_sorong", "neraca": "neraca",
+    "anak timbangan bidur": "bidur", "low temperature calibration bath": "bath",
+    "high temperature calibration bath": "bath", "salib ukur": "salib", "stopwatch": "stopwatch", "termometer": "termometer",
     "thermohygro": "thermohygro",
 }
 

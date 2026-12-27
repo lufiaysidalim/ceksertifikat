@@ -8,6 +8,11 @@ NAMA_BULAN = [b.capitalize() for b in BULAN]
 BULAN_EN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
 
+def minus(s):
+    """Tanda minus/pisah panjang -> tanda hubung biasa."""
+    return (s or "").replace("\u2212", "-").replace("\u2013", "-")
+
+
 def rapi(s):
     """Rapikan spasi, tanda hubung, dan spasi sebelum koma."""
     s = re.sub(r"\s+", " ", (s or "").replace("–", "-")).strip()

@@ -113,6 +113,18 @@ def baca(pdf, penguji, penyelia):
             if dekat:
                 punya.add(min(dekat)[1])
 
+        # tabel berkolom "Paraf": coretan di kolom itu pada baris nama, walau jauh dari nama
+        kolom = [k for b in baris for k in b if k["text"] == "Paraf"]
+        for i, (_, _, p) in enumerate(posisi):
+            if not p or i in punya:
+                continue
+            kanan = [k for k in kolom if k["x0"] > p[0] and 0 < p[1] - k["top"] < 60]
+            if kanan:
+                k = min(kanan, key=lambda k: k["x0"])
+                tengah, y = (k["x0"] + k["x1"]) / 2, (p[1] + p[3]) / 2
+                if any(abs((c[0] + c[2]) / 2 - tengah) < 45 and c[1] - 8 < y < c[3] + 8 for c in _coretan(hal)):
+                    punya.add(i)
+
         tanggal = list(_cari(baris, POLA.pattern))
         label = {peran: max((k for _, k in _cari(baris, pola)), key=lambda k: k[1], default=None)
                  for peran, pola in (("penguji", r"(tanggal|tgl\.?) *(unggah|upload)"),

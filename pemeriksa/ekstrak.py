@@ -4,7 +4,7 @@ import re
 import pdfplumber
 
 from . import cerapan, paraf
-from .util import rapi, SUB
+from .util import rapi, SUB, minus
 
 
 def _buka(f):
@@ -120,10 +120,10 @@ def baca_sertifikat(f):
 
     pemilik = re.search(r"(?s)\nPemilik\s*:(.*?)\n(?:Berlaku sampai|Sertifikat ini)", p1)
     pemilik = re.sub(r"(?m)^\s*User\b", "", pemilik[1]) if pemilik else ""
-    nama, pisah, alamat = re.sub(r"\n\s*(?=Jl\b|Jl\.|Jalan )", "\x00", pemilik, count=1).partition("\x00")
+    nama, pisah, alamat = re.sub(r"\n\s*(?=Jln?\b|Jalan )", "\x00", pemilik, count=1).partition("\x00")
     bahan, _, koef = (isian(r"Bahan / Koefisien Muai"), "", "")
     if bahan:
-        bahan, _, koef = re.sub(r"\s*/\s*°C$", "", bahan).rpartition("/")
+        bahan, _, koef = re.sub(r"\s*/\s*(?:°|o ?)C$", "", bahan).rpartition("/")
     nominal = isian("Massa Nominal", r"Kapasitas ?/ ?Daya [Bb]aca")
     if not nominal:
         nominal = " / ".join(filter(None, (isian("Kapasitas", "Rentang Ukur"), isian("Daya [Bb]aca"))))
@@ -137,7 +137,7 @@ def baca_sertifikat(f):
         "pesanan": _cari(r"\b([A-E]\d{3})\s*/", p1),
         "tgl_order": _cari(r"(?s)Order Number\s*\n?\s*(\d{2} \w+ \d{4})", p1),
         "nama": isian("Nama Alat"), "merek": isian("Merek"), "model": isian("Model / Tipe") or "-",
-        "seri": isian("No\\. Seri"), "nominal": nominal,
+        "seri": minus(isian("No\\. Seri")), "nominal": nominal,
         "kelas": isian("Kelas / Suhu Acuan", "Kelas").split("/")[0].replace(" ", ""),
         "bahan": rapi(bahan) or isian("Bahan"), "koef": rapi(koef),
         "pemilik": rapi(nama), "alamat": rapi(alamat),

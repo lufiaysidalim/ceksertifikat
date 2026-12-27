@@ -9,7 +9,7 @@ const PAKET = [
   "25/27/0b40cb094fe566445fef76ff5c458b63031baf17c246b40b116d472ce2ac/pdfplumber-0.11.11-py3-none-any.whl",
   "57/66/e040586fe6f9ae7f3a6986186653791fb865947f0b745290ee4ab026b834/reportlab-4.4.4-py3-none-any.whl",
 ];
-const MODUL = ["__init__", "alat", "aturan", "cerapan", "ejaan", "ekstrak", "laporan", "paraf", "proses", "riwayat",
+const MODUL = ["__init__", "alat", "aturan", "cerapan", "cerapan_alat", "ejaan", "ekstrak", "laporan", "paraf", "proses", "riwayat",
   "sorot", "surat", "tanggal_bebas", "util", "versi", "waktu", "web_api"];
 
 // Pillow dan pypdfium2 hanya untuk gambar, yang tidak dipakai pemeriksaan: diganti tiruan agar ringan.

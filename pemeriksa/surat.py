@@ -48,7 +48,7 @@ def periksa(sub, ko, daftar):
             ada = _inti(nilai) in isi
             hasil.append(_baris(no, OK if ada else CEK, nilai, ks="ada di surat" if ada else "tidak ditemukan",
                                 catatan="" if ada else f"{ket}tidak ditemukan di surat keterangan."))
-        sebab = sorted({k.lower() for k in re.findall(r"\b(rusak|batal|dibatalkan|pembatalan|ditolak)\b", teks, re.I)})
+        sebab = sorted({k.lower() for k in re.findall(r"\b(rusak|batal|dibatalkan|pembatalan|ditolak|tidak dapat diterbitkan|tidak memenuhi)\b", teks, re.I)})
         hasil.append(_baris(42, OK if sebab else CEK, ks=", ".join(sebab),
                             catatan="" if sebab else f"{ket}keterangan rusak/batal tidak ditemukan."))
     return hasil

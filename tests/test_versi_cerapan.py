@@ -18,4 +18,4 @@ def test_tabel_menampilkan_versi_terbaru(monkeypatch):
     versi = {a["nama"]: a["versi"] for a in alat.daftar()}
     assert versi["bejana ukur"] == "27.02.01"
     assert versi["labu ukur"] == versi["gelas ukur"] == "26.01.26"
-    assert versi["jangka sorong"] == "" and versi["thermohygro"] == "-"
+    assert versi["jangka sorong"] == "26.06.10" and versi["thermohygro"] == "-"

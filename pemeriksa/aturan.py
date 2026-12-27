@@ -33,6 +33,7 @@ SINGKATAN = {
     r"\bSUML\b": "Standar Ukuran Metrologi Legal",
     r"\bBSML\b": "Balai Standardisasi Metrologi Legal",
     r"\bBSN\b": "Badan Standardisasi Nasional",
+    r"\bSNSU\b": "Standar Nasional Satuan Ukuran",
 }
 REFERENSI = (Path(os.environ["PEMERIKSA_DATA"]) / "referensi.json" if os.environ.get("PEMERIKSA_DATA")
              else Path(__file__).with_name("referensi.json"))
@@ -225,10 +226,16 @@ def periksa(sub, ko, cp, ks):
     if jml == "1":
         tambah(_baris(12, OK if n_cp in (None, 1) else BEDA, jml, str(n_cp or "")))
     else:
-        n_ks = sum(t[0] == "N" and t[3] is not None for t in titik) if c.get("jenis") == "anak_timbangan" else None
+        set_ = c.get("jenis") in ("anak_timbangan", "bidur", "bourje")  # jumlah di sertifikat bisa dihitung
+        n_ks = c.get("jumlah_ks", sum(t[0] == "N" and t[3] is not None for t in titik)) if set_ else None
         ok = n_cp == int(jml) == n_ks
         tambah(_baris(12, OK if ok else CEK, jml, str(n_cp or ""), str(n_ks or ""),
                       "" if ok else "Cek kelengkapan set."))
+    if c.get("seri_ganda"):
+        b12 = hasil[-1]
+        b12.update(status=CEK if b12["status"] == OK else b12["status"], catatan="\n".join(filter(None, [
+            b12["catatan"], "Nomor seri muncul lebih dari sekali: "
+            + ", ".join(map(str, c["seri_ganda"])) + "."])))
 
     bahan = c.get("bahan", "")
     if not bahan and not ks["bahan"]:
@@ -276,6 +283,8 @@ def periksa(sub, ko, cp, ks):
     def lokasi():
         inti = lambda v: re.sub(r" *(regional )?\bii\b", "", _lokasi(v)).strip()
         a, z = inti(c["lokasi"]), inti(ks["lokasi"])
+        if not a:
+            return _baris(18, CEK, cp=c["lokasi"], ks=ks["lokasi"], catatan="Lokasi tidak diisi di cerapan.")
         status = OK if a == z and a else CEK if a and (a in z or z in a) else BEDA
         if status == OK and bool(re.search(r"\bii\b", kunci(c["lokasi"]))) != bool(re.search(r"\bii\b", kunci(ks["lokasi"]))):
             status = CEK
@@ -337,7 +346,7 @@ def periksa(sub, ko, cp, ks):
     dari_cp(22, standar)
 
     def metode():
-        pola = (r"R ?111-1|R ?76-1|G ?08|960-12|PK\.W-01|B ?7516|IK\.04-\d\d\.\d|cg-19|"
+        pola = (r"R ?111-1|R ?76-1|G ?08|960-12|PK\.W-01|B ?7516|IK\.04-\d\d|cg-19|E ?2488|P-02|904/SPK|"
                 r"(?:Nomor|No\.?) ?\d+|\b(?:19|20)\d\d\b")
 
         def inti(v):
@@ -351,8 +360,11 @@ def periksa(sub, ko, cp, ks):
     dari_cp(23, metode)
 
     def telusur():
-        inti = _panjang(re.sub(r"^.*?melalui ", "", c["telusur"]))
-        ok = bool(inti) and inti.replace(" ", "") in _panjang(ks["telusur"]).replace(" ", "")
+        if not c["telusur"]:
+            return _baris(24, CEK, ks=ks["telusur"], catatan="Telusuran tidak dicantumkan di cerapan.")
+        lembaga = [x for x in re.split(r"(?:^| )\d\. ", re.sub(r"^.*?melalui ", "", c["telusur"])) if x.strip()]
+        di_ks = _panjang(ks["telusur"]).replace(" ", "")
+        ok = bool(lembaga) and all(_panjang(x).replace(" ", "") in di_ks for x in lembaga)
         return _baris(24, OK if ok else BEDA, cp=c["telusur"], ks=ks["telusur"],
                       catatan="" if ok else "Lembaga telusuran berbeda.")
     dari_cp(24, telusur)

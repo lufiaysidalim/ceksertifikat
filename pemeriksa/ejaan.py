@@ -5,50 +5,60 @@ Untuk menambah istilah baru, tambahkan ke KATA.
 import re
 
 KATA = frozenset("""
-accuracy acuan agustus akhir akibat aktivitas akurasi alat ambient anak analisis angka angkat antara
-apakah april asahi atas atau automatic awal baca badan bagian bahan baik baja balai bantul barat
-basah batas bawah beban becker bejana benetech berhubungan berikutnya berlaku berlawanan besar
-besaran biasa bila borosilicate borosilikat brass brawijaya bsml bsmlyogya buatan buku buoyancy
-cakupan calibration calibrations capacity cara casio catatan celah cerapan certificate class classes
-coefficient comparator consists correction cukup cycling daerah dalam dari dasar data datar daya
-delapan dengan desember determination deviasi diameter dianggap diasumsikan digital digunakan
-dilakukan dilarang dimensi dinas dinyatakan diperluas diperlukan direktorat direktur dirjen
-ditampilkan ditandatangani diterbitkan diuji diverifikasi diwajibkan dokumen drift duga duran
-eccentricity edisi edition eksentrisitas elektronik email empat enam error euramet evaluasi expand
-failed faktor februari fluke form gelas glass glassware gmail gravimetri gravimetric gravimetrik
-guide guidelines gunakan halaman hanya harus hasil homogenitas humidity huruf hygrolog hygrometer
-identitas imbuh indication indonesia industrial inhomogeneity instabilitas instruksi instrument
-instruments international interval istimewa iwaki izin jalan jangka januari japan jawa jend jenderal
-jenis jika juga juli jumat jumlah juni kabupaten kalibrasi kamis kapasitas kasihan kebenaran kecil
-kecuali kedalaman kelas kelembapan kelengkapan kelengkungan kemendag kementerian kemetrologian
-kepala kepekaan kepercayaan keputusan kering kerja kesalahan ketelusuran keterangan ketertelusuran
-ketidakpastian ketidakpastiannya ketidaktetapan ketinggian ketua khusus kimia kode koef koefisien
-komparator kondisi konstruksi konsumen konvensional koperasi koreksi kosong kota kotak kriteria
-kubik kuningan laboratorium labu lakukan langsung lantai lebih legal leher lengkap letakkan lima
-lingkungan lokasi lolos lutron mail maka maksimal manual manufacturer maret masa mass massa material
-maupun mbar measurement measuring media meja melalui melengkung melihat memenuhi memperbaiki
-mendatar menengah mengacu menggandakan menggunakan meniskus menit merek metal method methods metode
-metrologi mettler mikro minggu minimal mistar mitutoyo model muai muatan naik nama nasional neff
-niaga nilai nist nominal nomor nonautomatic november number nusa objek oiml oktober oleh order
-overload pada pages panduan pangkal panjang paraf parameter pass pejal pelat pelayanan pembacaan
-pembuatan pemenuhan pemeriksaan pemilik pengelolaan penggunaan pengosongan pengujian pengukuran
-penimbangan penunjukan penyelia penyeliaan penyetel penyimpan penyimpanan perawatan perbandingan
-perdagangan perhitungan periksa perindustrian perlengkapan perlindungan permukaan persentase
-persyaratan perubahan pesanan petugas pilih pktn point posisi practical praktik probe prosedur
-publication rabu range rata raya readability reader recommendation reference referensi regional
-rentang repeatability resiprokal resolusi resolution results resume risiko rotronic ruang ruangan
-rules saat sabtu salib sampai samping satu satuan schott sebenarnya secara sedikit sekitar sekon
-selasa sembilan senin sensitivitas sensor september sepuluh seri serial sert sertif sertifikasi
-sertifikat sesuai setelah setting sidang silicon silinder simpangan single sisi sistem skala snsu
-sorong special spesifikasi stainless standar standard standardisasi status steel stopwatch
-subtractive sudah suhu suling sumber suml supaya swastini syarat tabel tahun takaran tamantirto
-tanaka tangani tanggal tare tata tebal tekan tekanan teknis teknisi telah telp telusuran temperature
-tengah tenggara tentang terdapat terdiri terkecil terkoreksi terlihat termoelektrik termometer
-tersebut tersedia tertelusur tertera tertib test tetesan thermal thermistor thermobath thermohygro
-thermohygrobarometer thermohygrometer thermometer this thru tidak tiga timb timbangan timer timur
-tinggi tingkat tipe titik toledo tongkat traceability tujuh turun type udara ujung ukur ukuran ulang
-uncertainty unggah unit untuk upload uptd usaha user utama utara valid value veff verification
-verifikasi version volume volumetrik waktu weighing weights yang yogyakarta zero
+accuracy acuan adalah agar agustus akhir akibat aktivitas akurasi alat ambient anak analisis angka
+angkat antara antarwaktu apabila apakah april asahi atas atau automatic awal baca badan bagian bahan
+bahwa baik baja balai balik bantul barat basah batas bath bawah beban becker bejana belakang
+benetech berhubungan berikut berikutnya berkas berlaku berlawanan bertingkat besar besaran besilang
+biasa bidur bila biologi block borosilicate borosilikat bourje brass brawijaya bsml bsmlyogya buatan
+buku buoyancy cahaya cakupan calibration calibrations caliper caltesys capacity cara casio catatan
+celah cerapan certificate checker class classes coefficient comparator comparison consists
+correction cukup cycling daerah dalam dapat dari dasar data datar daya delapan demikian dengan depth
+derajat desember determination deviasi diameter dianggap diasumsikan diberitahukan digital digunakan
+dijamin dilakukan dilarang dimensi dinas dinyatakan dipergunakan diperluas diperlukan direktorat
+direktur dirjen ditampilkan ditandatangani diterbitkan diuji diverifikasi diwajibkan dokumen drift
+duga duran eccentricity edisi edition eksentrisitas eksternal elektronik email empat enam error
+euramet evaluasi evaluation expand failed faktor februari fiber fluke form gauge gelas glass
+glassware gmail grade gravimetri gravimetric gravimetrik guide guidelines gunakan halaman hanya
+harus hasil high holder homogenitas humidity huruf hygrolog hygrometer identitas imbuh indication
+indikator indonesia industrial inhomogeneity insize instabilitas instruksi instrument instruments
+internal international interval istimewa iwaki izin jalan jangka januari japan jarum jawa jeda jend
+jenderal jenis jika juga juli jumat jumlah juni kabupaten kalibrasi kamis kanan kantor kapasitas
+karena kasihan keadaan kebebasan kebenaran kecil kecuali kedalaman kedua kelas kelembapan
+kelengkapan kelengkungan kemendag kementerian kemetrologian kepala kepdirjen kepekaan kepercayaan
+keputusan kerataan kering kerja kesalahan kesejajaran keseluruhan kesetimbangan ketelusuran
+keterangan ketertelusuran ketidakpastian ketidakpastiannya ketidaktetapan ketinggian ketua khusus
+kimia kiri klausul kode koef koefisien komparator kompleks kondisi konstruksi konsumen konvensional
+koperasi koreksi kosong kota kotak kriteria kubik kuningan laboratorium labu lakukan lampu langkah
+langsung lantai latar lebih legal leher lengan lengkap letakkan lima lingkungan liquid logo lokasi
+lolos luar lubang lutron mail maka maksimal maksimum manapun mantap manual manufacturer maret masa
+mass massa material maupun mbar measurement measuring media meja mekanika melalui melebihi
+melengkung melihat memenuhi memperbaiki mendatar menengah mengacu menggandakan menggunakan meniskus
+menit merek metal method methods metode metrologi mettler mikro minggu minimal mistar mitutoyo model
+muai muatan mungkin naik nama nasional neff neraca niaga nilai nist nominal nomor nonautomatic
+november number nusa objek oiml oktober oleh order overload pada pages panduan pangkal panjang paraf
+parameter pasal pass pejal pelat pelayanan pembacaan pembuatan pemenuhan pemeriksaan pemilik
+pencelupan pengamatan pengelolaan penggunaan pengosongan pengujian pengukuran penimbangan penunjukan
+penyelia penyeliaan penyetel penyimpan penyimpanan peralatan perawatan perbaikan perbandingan
+perbedaan perdagangan perhitungan periksa perindustrian perlengkapan perlindungan permukaan
+persentase persyaratan perubahan pesanan peta petugas pilih pisau pktn point pojok posisi practical
+praktik preparation probe prosedur publication pyrex rabu radiasi rahang range rapatkan rata raya
+readability reader reapproved reassembling recommendation reference referensi regional rentang
+repeatability resiprokal resolusi resolution results resume risiko rotronic ruang ruangan rules saat
+sabtu salib sama sampai samping satu satuan schott sebagai sebanyak sebelum sebenarnya secara
+sedekat sedikit seharusnya sehingga sekitar sekon selanjutnya selasa selisih sembilan senin
+sensitivitas sensor sepanjang september sepuluh seri serial sert sertif sertifikasi sertifikat
+sesuai setelah setengah setiap setidaknya setting sidang silicon silinder simpangan single sisi
+sistem skala snsu sorong special spesifikasi stabilitas stainless standar standard standardisasi
+status steel step stopwatch subtractive sudah suhu suling sumber suml supaya surat swastini syarat
+tabel tahun tajam takaran tamantirto tampak tanaka tangani tanggal tanpa tare tata tebal tekan
+tekanan teknis teknisi telah telp telusuran temperature tengah tenggara tentang tera teramati terang
+terawang terbesar tercapai terdapat terdiri terkecil terkoreksi terlihat termobath termoelektrik
+termometer tersebut tersedia tertelusur tertera tertib terukur test tetesan thermal thermistor
+thermobath thermohygro thermohygrobarometer thermohygrometer thermometer this three thru tidak tiga
+timb timbangan timer timur tinggi tingkat tipe titik toledo tongkat traceability tujuh turun type
+udara ujung ukur ukuran ulang ulangi uncertainty undakan unggah unit untuk upload uptd urutan usaha
+used user utama utara valid value variasi veff verification verifikasi version volume volumetrik
+waktu weighing weights yang yogyakarta zero
 """.split())
 
 # tidak baku menurut EYD/KBBI, atau salah ketik yang pernah ditemukan
@@ -58,7 +68,8 @@ TIDAK_BAKU = {
     "praktek": "praktik", "obyek": "objek", "sistim": "sistem", "resiko": "risiko", "ijin": "izin",
     "prosentase": "persentase", "aktifitas": "aktivitas", "diatas": "di atas", "dibawah": "di bawah",
     "didalam": "di dalam", "kedalam": "ke dalam", "keatas": "ke atas", "kebawah": "ke bawah",
-    "borosilicatte": "borosilicate", "bouyancy": "buoyancy", "inhomogenity": "inhomogeneity",
+    "borosilicatte": "borosilicate", "repetability": "repeatability", "repatability": "repeatability",
+    "bouyancy": "buoyancy", "inhomogenity": "inhomogeneity",
 }
 FRASA = {r"\bditanda[ \t]+tangani\b": "ditandatangani", r"\bmenanda[ \t]+tangani\b": "menandatangani"}
 
