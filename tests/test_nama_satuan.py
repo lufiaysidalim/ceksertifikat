@@ -102,3 +102,35 @@ def test_tahun_harus_sama_dengan_order():
     assert h[29]["status"] == h[17]["status"] == "BEDA" and "tahun order (2026)" in h[29]["catatan"]
     h = baris(no_sert="1/PKTN.4.2/025/EX/10/2025", no_sert_h2="1/PKTN.4.2/025/EX/10/2026")
     assert h[28]["status"] == "BEDA" and "halaman 1" in h[28]["catatan"]
+
+
+def test_titik_koma_sama_hanya_untuk_angka_ukur():
+    import copy
+
+    from pemeriksa.aturan import _status_titik, periksa
+    from pemeriksa.util import semua_angka
+    from test_aturan import KO, KS
+
+    assert semua_angka("20.4 ± 0.9") == semua_angka("20,4 ± 0,9")  # suhu, kelembapan
+    assert _status_titik(0.52, "0,52") == _status_titik(1.39, "1,39") == ""  # hasil, ketidakpastian
+    ko, ks = copy.deepcopy(KO), copy.deepcopy(KS)
+    ko["alat"][1].update(model="A-1.5", seri="7.01")
+    ks.update(model="A-1,5", seri="7,01")
+    h = {b["no"]: b["status"] for b in periksa("26.001-01.01", ko, None, ks)}
+    assert h[9] == h[10] == "BEDA"
+
+
+def test_ejaan_dari_kosakata():
+    from pemeriksa.ejaan import periksa
+    assert periksa("Sertifkat Verifikasi Laboratoriun") == [("laboratoriun", "laboratorium"), ("sertifkat", "sertifikat")]
+    assert periksa("Kalibrasi Zulkifli", boleh={"zulkifli"}) == []
+    assert periksa("tentan ketidakpast", lengkap=False) == []
+
+
+def test_kosakata_baku_dan_temuan_kuning():
+    from pemeriksa.aturan import _ejaan
+    from pemeriksa.ejaan import KATA, TIDAK_BAKU
+    assert not KATA & set(TIDAK_BAKU)
+    b = _ejaan({}, {}, {"teks": "Merk plat sertifikat ditanda tangani"})
+    assert b["status"] == "CEK" and "'merk' seharusnya 'merek'" in b["catatan"]
+    assert "'ditanda tangani' seharusnya 'ditandatangani'" in b["catatan"]

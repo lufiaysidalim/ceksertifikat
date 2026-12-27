@@ -5,6 +5,7 @@ import os
 import re
 from pathlib import Path
 
+from . import ejaan
 from .sorot import angka_teks, tabel_hasil
 from .alat import cek_versi, masa_berlaku
 from .cerapan import JENIS
@@ -27,7 +28,6 @@ NAMA_POIN = [
 
 PAKAI_KAN = r"caliper|jangka sorong|anak timbangan.*\b(f1|f2|m1|m2)\b|bejana ukur|gelas ukur|labu ukur|th?ermometer(?!hygro)"
 
-TYPO = {"verfikasi": "verifikasi", "penunjukkan": "penunjukan", "kelembaban": "kelembapan"}
 SINGKATAN = {
     r"\bBP SUML\b": "Balai Pengelolaan Standar Ukuran Metrologi Legal",
     r"\bSUML\b": "Standar Ukuran Metrologi Legal",
@@ -404,14 +404,12 @@ def periksa(sub, ko, cp, ks):
     if cp and re.search(r"tidak (menggunakan|pakai) logo kan", kunci(cp["teks"])):
         wajib = False
     ok = wajib == ks["logo_kan"]
-    kata = sorted({k for k in TYPO if re.search(rf"\b{k}\b", ks["teks"], re.I)})
     ada = "ada" if ks["logo_kan"] else "tidak ada"
     tambah(_baris(30, OK if ok else BEDA, ks=ada,
                   catatan="" if ok else f"Logo KAN seharusnya {'ada' if wajib else 'tidak ada'}."))
     tambah(_baris(31, BEDA if ks["merah"] else OK, ks="; ".join(ks["merah"]) or "tidak ada",
                   catatan="Masih ada huruf merah." if ks["merah"] else ""))
-    tambah(_baris(32, CEK if kata else OK, ks=", ".join(kata) or "tidak ada",
-                  catatan="; ".join(f"'{k}' seharusnya '{TYPO[k]}'" for k in kata)))
+    tambah(_ejaan(ko, c if ada_cp else {}, ks))
     if ada_cp:
         hasil += _pengesahan(c, tgl)
     else:
@@ -423,6 +421,31 @@ def periksa(sub, ko, cp, ks):
     dari_cp(43, versi)
     _cek_tahun(hasil, sub, c if ada_cp else {}, ks)
     return hasil
+
+
+def _ejaan(ko, c, ks):
+    """32: kata di sertifikat dan cerapan dicocokkan dengan kosakata dokumen yang pernah ada."""
+    teks_ks = ks.get("teks_eja") or ks["teks"]
+    # nama penanda tangan: baris tepat di atas NIP
+    nama = [re.findall(r"(.*)\n\s*NIP\b", teks_ks), ko, ks.get("alamat"), ks.get("pemilik"), ks.get("merek"), ks.get("model"), ks.get("seri"), ks.get("teknisi"),
+            c.get("teknisi"), c.get("penyelia"), c.get("merek"), c.get("model")]
+    boleh = ejaan.kata_dari(json.dumps(nama, default=str, ensure_ascii=False))
+    pesan, sisi = [], {}
+    for kunci_sisi, sumber, teks, lengkap in (("ks", "sertifikat", teks_ks, True),
+                                              ("cp", "cerapan", c.get("teks", ""), False)):
+        baku = [(k, ejaan.TIDAK_BAKU[k]) for k in sorted(ejaan.kata_dari(teks) & set(ejaan.TIDAK_BAKU))]
+        lain = [x for x in ejaan.periksa(teks, boleh | set(ejaan.TIDAK_BAKU), lengkap)]
+        sisi[kunci_sisi] = ", ".join(k for k, _ in baku + lain)
+        for pola, benar in ejaan.FRASA.items():
+            baku += [(m[0].casefold(), benar) for m in re.finditer(pola, teks, re.I)][:1]
+        sisi[kunci_sisi] = ", ".join(k for k, _ in baku + lain)
+        pesan += [f"{sumber}: '{k}' seharusnya '{s}'" for k, s in baku]
+        pesan += [f"{sumber}: '{k}' mungkin maksudnya '{s}'" for k, s in lain if s]
+        asing = [f"'{k}'" for k, s in lain if not s]
+        if asing:
+            pesan.append(f"{sumber}: kata belum ada di database: {', '.join(asing)}")
+    return _baris(32, CEK if pesan else OK, cp=sisi["cp"], ks=sisi["ks"] or "tidak ada",
+                  catatan="\n".join(pesan))
 
 
 def _cek_tahun(hasil, sub, c, ks):

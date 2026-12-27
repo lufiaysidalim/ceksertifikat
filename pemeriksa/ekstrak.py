@@ -103,6 +103,8 @@ def baca_sertifikat(f):
             huruf = "".join(c["text"] for c in hal.chars if _merah(c["non_stroking_color"]))
             if huruf.strip() and not re.search(r"PKTN|NOMOR", huruf):
                 merah.append(f"hal {n}: {huruf.strip()[:60]}")
+        # untuk cek ejaan: huruf tebal tiruan yang tercetak dobel cukup dibaca sekali
+        teks_eja = "\n".join(h.dedupe_chars().extract_text(x_tolerance=2) or "" for h in pdf.pages)
     p1, p2 = teks[0], "\n".join(teks[1:])
 
     def isian(*label):
@@ -149,7 +151,7 @@ def baca_sertifikat(f):
         "lokasi": _cari(r"Lokasi\s*:\s*(.*)", p2),
         "suhu": kondisi("Suhu"), "lembap": kondisi("Kelemba[pb]an"),
         "k": _cari(r"faktor cakupan k\s*=\s*(\d+)", p2),
-        "logo_kan": logo_kan, "merah": merah, "tabel": tabel, "teks": p1 + "\n" + p2,
+        "logo_kan": logo_kan, "merah": merah, "tabel": tabel, "teks": p1 + "\n" + p2, "teks_eja": teks_eja,
     }
     return ks
 

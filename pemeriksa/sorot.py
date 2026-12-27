@@ -125,8 +125,6 @@ def _beda(teks, acuan):
 def _disebut(baris):
     """Potongan yang sudah disebut di catatan (ejaan, nomor seri standar, metode, paraf)."""
     no, catatan = baris["no"], baris["catatan"]
-    if no == 32:
-        return {"ks": re.findall(r"'([^']+)' seharusnya", catatan)}
     if no in (22, 23):
         sisi = {"ks": "tidak ada di cerapan: ", "cp": "tidak (?:ada|disebut) di sertifikat: "}
         return {k: [x.strip() for m in re.findall(p + r"([^;]+)", catatan) for x in m.split(",")]
@@ -156,6 +154,8 @@ def _rentang(baris):
     if baris["no"] in (33, 34) and "cp" in isi:
         kurang = [(m.start(), m.end()) for m in re.finditer(r"[^;\s][^;]*: tidak[^;]*", isi["cp"])]
         return {"cp": kurang} if kurang else penuh
+    if baris["no"] == 32:  # nilainya memang daftar kata yang dipermasalahkan
+        return penuh
     if baris["no"] == 23:  # susunan kalimat memang beda: tandai hanya yang disebut di catatan
         return _metode(baris, isi) or penuh
     if baris["no"] == 9 and "keterangan jenis" in baris["catatan"]:
