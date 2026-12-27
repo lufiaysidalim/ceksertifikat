@@ -56,6 +56,8 @@ def baca_anak_timbangan(hal, tabel, teks):
             if "TEKNISI" in isi:
                 peran = None
                 for c in isi:
+                    if c.upper() in ("NAMA DAN PARAF", "TANGGAL"):
+                        continue
                     if c in petugas:
                         peran = c
                     elif peran and not re.search(r"\d", c):
@@ -66,6 +68,10 @@ def baca_anak_timbangan(hal, tabel, teks):
                 n = isi[0]
                 hasil.append({"nominal": _no(n), "bintang": "*" in n, "nilai": _no(isi[kls - 2]),
                               "u": _no(isi[-2]) / 1000, "k": isi[-3], "kelas": isi[kls]})
+    if not petugas["TEKNISI"]:  # sebagian form: nama ada di baris di bawah judul kolom
+        m = re.search(r"TEKNISI PENYELIA\s*\n(.+?) \d{2} \w+ \d{4} (.+?) \d{2} \w+ \d{4}", teks)
+        if m:
+            petugas = {"TEKNISI": [rapi(m[1])], "PENYELIA": [rapi(m[2])]}
     standar = re.findall(r"([EF]\d|M\d)\s*\(NS:\s*([\d, ]+)\)", teks)
     std = f"{standar[-1][0]} (NS: {standar[-1][1]})" if standar else ""
     g = lambda label: sel.get(label.casefold(), "")
@@ -169,6 +175,7 @@ def baca_termometer(hal, tabel, teks):
         sensor.append([tuple(x) for x in zip(*(b[:n] for b in baris))])
     seri = re.findall(r"NS\.(\d+)", teks)
     tek = re.search(r"Tgl\. Penyeliaan\s*\n(.+?) (?:\d{2} \w+ \d{4}|\d{2}-\d{2}-\d{4}) (.+?) (?:\d{2} \w+ \d{4}|\d{2}-\d{2}-\d{4})", teks)
+    tek = tek or re.search(r"(?m)^(.+?) \d{2} \w+ \d{4} (.+?) #+", teks)  # tanggal penyelia tertulis ####
     return _dasar(
         teks, nama="Termometer Digital", merek=_cari(r"Merek / buatan (.*?) / ", teks),
         model=_cari(r"Model / tipe (.*?) / ", teks), seri=_cari(r"No\. Seri / Identitas (\S+)", teks),
@@ -498,23 +505,30 @@ def baca_bejana(hal, tabel, teks):
     bawah = teks.partition("HASIL VERIFIKASI\nSuhu Dasar")[2] or teks.rpartition("HASIL VERIFIKASI")[2]
     hasil = {}
     for nama in BARIS_BEJANA:
-        m = re.search(rf"(?m)^{nama}.*?((?: \d+,\d+){{4}})$", bawah)
-        hasil[nama] = m[1].split() if m else []
-    standar = _cari(r"(?s)Data Standar yang Digunakan(.*?)Metode dan", teks)
+        m = re.search(rf"(?m)^{nama}(.*?)((?: \d+[.,]\d+){{4}})$", bawah)
+        nilai = m[2].split() if m else []
+        if m and "(L)" in m[1]:  # form volumetrik menulis liter; sertifikat memakai mL
+            nilai = [f"{float(x.replace(',', '.')) * 1000:.0f}" for x in nilai]
+        hasil[nama] = nilai
+    standar = _cari(r"(?s)Data Standar yang Digunakan(.*?)Metod[ea] dan", teks)
     seri = re.findall(r"No\. Seri : (\S+)", standar) + re.findall(r"(?m)^No\. Seri : (\d{8})", teks)
+    if "VOLUMETRIK" in teks:  # tata letak dua kolom: ambil nomor alat standar langsung dari polanya
+        seri = [x for x in re.findall(r"\bATM \d+|\bI\.\d{5}\b|(?<![\d.,-])\b(?!44690|44695|44698)\d{7}\b", teks)]
     seri = list(dict.fromkeys(seri))
     return _dasar(
         teks, nama="Bejana Ukur", merek=_cari(r"Merek / Buatan : (.*?) Suhu Acuan", teks),
         model=_cari(r"Model / Tipe : (.*?) Bahan", teks), seri=_cari(r"No\. Seri : (\S+) Koefisien", teks),
         bahan=_cari(r"Bahan : (.*)", teks), koef=_cari(r"Koefisien Muai Kubik : (\S+)", teks),
         kelas=_cari(r"Kelas : (\w+)", teks),
-        nominal=_cari(r"Volume Nominal : (\d+ L)", teks) + " / " + _cari(r"Skala Terkecil : (\d+ mL)", teks),
+        nominal=_cari(r"Volume Nominal : (\d+ L)", teks) + " / " + _cari(r"Skala Terkecil : (\d+ [Mm][Ll])", teks),
         tanggal=_cari(r"Tanggal Verifikasi : (\d+ \w+ \d{4})", teks), lokasi=_cari(r"Lokasi : (.*)", teks),
         suhu=_cari(r"Suhu \( ([\d.,]+ ?± ?[\d.,]+)", teks), lembap=_cari(r"Kelemba[bp]an \( ([\d.,]+ ?± ?[\d.,]+)", teks),
         standar="No. Seri " + ", ".join(seri), standar_id=seri,
-        metode=_cari(r"(?s)Metode : (.*?)\nTelusuran", teks), telusur=_cari(r"Telusuran : (.*)", teks),
-        teknisi=[_cari(r"Teknisi 1 (.*?) \d{2} \w+ \d{4}", teks)],
-        penyelia=_cari(r"(?m)^(?:Penyelia )?(.+?, A\.Md)\.?[\d. ]*[A-Za-z]+ \d{4}", teks), hasil=hasil)
+        metode=_cari(r"(?s)Metod[ea] : (.*?)\nTelusuran", teks), telusur=_cari(r"Telusuran : (.*)", teks),
+        teknisi=[_cari(r"(?m)^Teknisi 1 (.+?, ?[A-Z][.,][\w.]*)(?= \d| Tidak|$)", teks)],
+        penyelia=_cari(r"(?m)^Penyelia (.+?, ?[A-Z]\.[\w.]*(?:, ?M\.[\w.]*)?)", teks)
+        or _cari(r"(?m)^([A-Z][a-z]+(?: [A-Z][a-z]+)+, S\.[A-Z]\.)", teks)
+        or _cari(r"(?m)^(?:Penyelia )?(.+?, A\.Md)\.?[\d. ]*[A-Za-z]+ \d{4}", teks), hasil=hasil)
 
 
 def banding_bejana(cp, ks):

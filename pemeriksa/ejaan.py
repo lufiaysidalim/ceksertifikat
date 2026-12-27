@@ -5,6 +5,8 @@ Untuk menambah istilah baru, tambahkan ke KATA.
 import re
 
 KATA = frozenset("""
+ensitivitas pakhir pawal takhir tawal volumetri volumetric
+ankatama astm baterai berfungsi bermerek diizinkan dijustir kebocoran keluar keluaran kerusakan kran liter masuk mengalami menyala menyimpang merupakan meskipun penggantian penglihat penjustiran rekomendasi
 accuracy acuan adalah agar agustus akhir akibat aktivitas akurasi alat ambient anak analisis angka
 angkat antara antarwaktu apabila apakah april asahi atas atau automatic awal baca badan bagian bahan
 bahwa baik baja balai balik bantul barat basah batas bath bawah beban becker bejana belakang
@@ -63,7 +65,7 @@ waktu weighing weights yang yogyakarta zero
 
 # tidak baku menurut EYD/KBBI, atau salah ketik yang pernah ditemukan
 TIDAK_BAKU = {
-    "verfikasi": "verifikasi", "penunjukkan": "penunjukan", "kelembaban": "kelembapan", "nomer": "nomor",
+    "verfikasi": "verifikasi", "penunjukkan": "penunjukan", "diijinkan": "diizinkan", "kelembaban": "kelembapan", "nomer": "nomor",
     "metoda": "metode", "merk": "merek", "plat": "pelat", "standarisasi": "standardisasi", "analisa": "analisis",
     "praktek": "praktik", "obyek": "objek", "sistim": "sistem", "resiko": "risiko", "ijin": "izin",
     "prosentase": "persentase", "aktifitas": "aktivitas", "diatas": "di atas", "dibawah": "di bawah",

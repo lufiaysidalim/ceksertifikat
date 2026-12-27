@@ -1,29 +1,20 @@
-"""Data buatan."""
-import io
-
-from reportlab.pdfgen import canvas
-
 from pemeriksa import surat
-from pemeriksa.proses import jalankan  # noqa: F401  (impor harus tetap jalan)
 
-KO = {"order": "26.001-01", "pemilik": "UPTD Contoh", "alamat": "Jl. Contoh No. 1",
-      "alat": {1: {"nama": "Anak Timbangan Kelas F2", "merek": "ABC", "seri": "-"}}}
-
-
-def pdf(*baris):
-    b = io.BytesIO()
-    c = canvas.Canvas(b)
-    for i, t in enumerate(baris):
-        c.drawString(50, 800 - 20 * i, t)
-    c.save()
-    return b
+CP = """CERAPAN 26.157-11.10
+750mm 750 + -1,7 -1,52mm mm maksimal 2,2 mm OK
+1000mm 1000 + -3,0 -2,75mm mm maksimal 2,2 mm FAIL
+Tanggal Verifikasi : 18 November 2026"""
+TEKS = ("NOMOR 40/PKTN.4.2/025/KET/11/2026 Dengan ini diberitahukan bahwa tongkat ukur dengan Nomor Order "
+        "23.157-11.10 dengan merek MDH dan nomor seri 625, telah dilakukan pengujian. tidak dapat diterbitkan "
+        "sertifikat karena hasil pengujian di 750 mm sampai 1000 mm keluar dari BKD. Bantul, 26 Oktober 2026")
 
 
-def test_surat():
-    teks = surat.baca(pdf("SURAT KETERANGAN 26.001-01.01", "UPTD CONTOH, Jl. Contoh No. 1",
-                          "Anak Timbangan ABC dinyatakan rusak"))
-    status = {h["no"]: h["status"] for h in surat.periksa("26.001-01.01", KO, [("a.pdf", teks)])}
-    assert status == {36: "OK", 37: "OK", 38: "OK", 39: "OK", 40: "OK", 41: "NA", 42: "OK"}
-    salah = surat.periksa("26.001-01.01", KO, [("a.pdf", "26.001-01.09")])
-    assert salah[0]["status"] == "BEDA" and {h["status"] for h in salah[1:]} == {"CEK", "NA"}
-    assert surat.longgarkan([{"no": 25, "status": "BEDA", "catatan": ""}])[0]["status"] == "CEK"
+def test_tahun_order_kalimat_titik_gagal_dan_bulan_nomor():
+    s = surat.Surat(TEKS)
+    s.tabel = [[["0 - 750", "-1,52", "0,34", "Memenuhi"], ["0 - 1000", "-2,75", None, "Tidak\nMemenuhi"]]]
+    ko = {"order": "26.157-11", "alat": {10: {"nama": "Tongkat Duga", "merek": "MDH", "seri": "625"}}}
+    cp = {"teks": CP, "tanggal": "18 November 2026", "order": "26.157-11.10"}
+    b = {x["no"]: x for x in surat.periksa("26.157-11.10", ko, [("sk.pdf", s)], cp)}
+    assert b[36]["status"] == "BEDA" and b[37]["status"] == b[38]["status"] == "NA"
+    assert b[45]["status"] == "BEDA" and "FAIL di cerapan 1000 mm" in b[45]["catatan"]
+    assert b[46]["status"] == "BEDA" and "Bulan/tahun" in b[46]["catatan"]

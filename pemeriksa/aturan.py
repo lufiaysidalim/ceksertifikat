@@ -24,6 +24,8 @@ NAMA_POIN = [
     "Paraf Penguji", "Paraf Penyelia", "Urutan Tanggal Pengujian dan Paraf",
     "SK: Nomor Sub Order", "SK: Nama Pemilik", "SK: Alamat Pemilik", "SK: Nama Alat", "SK: Merek",
     "SK: Nomor Seri", "SK: Keterangan Rusak/Batal", "Versi Cerapan",
+    "SK: Kapasitas / Daya Baca", "SK: Hasil Pengujian", "SK: Tanggal dan Nomor Surat", "SK: Ejaan",
+    "SK: Dasar Keputusan",
 ]
 
 PAKAI_KAN = r"caliper|jangka sorong|anak timbangan.*\b(f1|f2|m1|m2)\b|bejana ukur|gelas ukur|labu ukur|th?ermometer(?!hygro)"
@@ -139,6 +141,17 @@ def _nama(s):
     s = kunci(re.sub(r" Kelas \w+| Ketelitian.*", "", s))
     s = s.replace("thermometer", "termometer").replace("tongkat duga silinder pejal", "tongkat ukur")
     return "termometer digital" if s == "termometer" else s
+
+
+def periksa_cerapan(sub, ko, c):
+    """Sub order yang hanya punya surat keterangan: paraf, urutan tanggal, dan versi cerapan."""
+    if not c or not c.get("jenis"):
+        return [_baris(no, CEK, catatan="Templat cerapan ini belum ada; cek paraf dan versi secara manual.")
+                for no in (33, 34, 35, 43)]
+    hasil = _pengesahan(c, tanggal(ko.get("tgl_order", "")))
+    sesuai, catatan = cek_versi(c["jenis"], c.get("versi", []))
+    hasil.append(_baris(43, OK if sesuai else CEK, cp=", ".join(f"ver {v}" for v in c.get("versi", [])), catatan=catatan))
+    return hasil
 
 
 def periksa(sub, ko, cp, ks):

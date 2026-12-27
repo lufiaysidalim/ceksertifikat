@@ -4,7 +4,7 @@ import re
 
 from .util import SUB as POLA_SUB, ORDER as POLA_ORDER
 from . import surat
-from .aturan import periksa
+from .aturan import periksa, periksa_cerapan
 from .ekstrak import baca_cerapan, baca_kartu_order, baca_sertifikat
 
 
@@ -86,7 +86,9 @@ def langkah(order, file_ko, files_cp, files_ks, files_sk=()):
             if sk:
                 # tanpa sertifikat: seluruh sub order rusak/batal, cukup periksa suratnya
                 baris = surat.longgarkan(periksa(sub, ko, cp, ks)) if ks else []
-                data[sub] = baris + surat.periksa(sub, ko, sk)
+                if not ks and cp:
+                    baris = periksa_cerapan(sub, ko, cp)
+                data[sub] = baris + surat.periksa(sub, ko, sk, cp)
             else:
                 data[sub] = periksa(sub, ko, cp, ks)
         except Exception as e:

@@ -93,7 +93,7 @@ def baca(pdf, penguji, penyelia):
 
     {"hal": n, "orang": [{"peran", "nama", "ketemu", "paraf", "tanggal"}]}
     """
-    orang = [("penguji", n) for n in penguji] + ([("penyelia", penyelia)] if penyelia else [])
+    orang = [("penguji", n) for n in penguji if n and n.strip()] + ([("penyelia", penyelia)] if penyelia else [])
     hasil = []
     for nomor, hal in enumerate(pdf.pages, 1):
         baris = _baris_kata(hal)
