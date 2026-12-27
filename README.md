@@ -38,3 +38,5 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.015: pemeriksaan 43 (versi cerapan dibandingkan dengan database, `VERSI_DATABASE` di `pemeriksa/alat.py`).
 - v b0.016: nama panggilan/terpotong diterima; satuan hasil dikonversi; tabel sertifikat kiri-kanan dengan kolom Kelas; kolom No/Hasil tidak terpotong; judul kotak menempel saat digulir.
 - v b0.017: cek 25 dan 26 digabung menjadi tabel hasil pengujian; stabilo pada bagian bermasalah (hilang bila temuan disembunyikan/dihapus); kelas anak timbangan per butir dibandingkan.
+- v b0.018: kelas anak timbangan "F 2" di sertifikat dianggap sama dengan F2; temuan kelas berulang ditulis satu kali.
+- v b0.019: beda keterangan jenis (Digital/Analog/Vernier/Dial) pada model stopwatch dan jangka sorong, serta beda penulisan nominal termometer/thermohygrometer, menjadi ragu-ragu.

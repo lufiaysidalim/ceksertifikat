@@ -92,7 +92,7 @@ def banding_anak_timbangan(cp, ks):
                 b = isi[i:i + 3]  # nominal, massa konvensional, ketidakpastian
                 if len(b) == 3 and re.match(r"\d", b[0]):
                     baris_ks[(round(konversi(angka(b[0]), satuan, "g"), 9), "*" in b[0])] = (b[1], b[2], satuan,
-                        isi[k_kelas[i]] if k_kelas[i] is not None else "")
+                        isi[k_kelas[i]].replace(" ", "") if k_kelas[i] is not None else "")
     titik, kelas = [], {}
     nama = lambda n, bintang, satuan: f"{konversi(n, 'g', satuan):g}{'*' if bintang else ''} {satuan}"
     for r in cp["hasil"]:

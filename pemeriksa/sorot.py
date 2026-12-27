@@ -158,6 +158,10 @@ def _rentang(baris):
         return {"cp": kurang} if kurang else penuh
     if baris["no"] == 23:  # susunan kalimat memang beda: tandai hanya yang disebut di catatan
         return _metode(baris, isi) or penuh
+    if baris["no"] == 9 and "keterangan jenis" in baris["catatan"]:
+        kata = {k: [(m.start(), m.end()) for m in re.finditer(r"(?i)\b(digital|analog|vernier|dial)\b", v)]
+                for k, v in isi.items()}
+        return kata if any(kata.values()) else penuh
     sebut = {k: [(m.start(), m.end()) for x in daftar if x for m in re.finditer(re.escape(x), isi.get(k, ""), re.I)]
              for k, daftar in _disebut(baris).items()}
     if any(sebut.values()):

@@ -117,6 +117,22 @@ def _typo(s):
     return temuan
 
 
+JENIS_TAMPILAN = r"(?i)\b(digital|analog|vernier|dial)\b"
+
+
+def _tanpa_jenis(s):
+    """"Digital / HS-80TW" dan "HS- 80TW" -> "hs80tw". Kata jenis hanya terlihat di wujud alat."""
+    return re.sub(r"[\s/\-]", "", re.sub(JENIS_TAMPILAN, "", kunci(s)))
+
+
+def _tulisan_suhu(s):
+    """Nominal termometer tanpa variasi penulisan: derajat, titik koma, spasi."""
+    s = re.sub(r"derajat|celc?sius|celcius", lambda m: "" if m[0] == "derajat" else "c", kunci(s))
+    s = re.sub(r"(?<![a-z])o ?c(?![a-z])", "c", s.replace("℃", "c").replace("°", "").replace("º", ""))
+    s = re.sub(r"(\d),(\d)", r"\1.\2", s)
+    return re.sub(r"[\s;,:/()]", "", s)
+
+
 def _nama(s):
     """Samakan sebutan alat yang berbeda."""
     s = kunci(re.sub(r" Kelas \w+| Ketelitian.*", "", s))
@@ -182,6 +198,10 @@ def periksa(sub, ko, cp, ks):
                 b.update(status=CEK, catatan="Di kartu order kosong (-), di dokumen lain terisi.")
             elif len({longgar(v) for v in isi}) == 1:
                 b.update(status=CEK, catatan="Hanya beda spasi/tanda hubung.")
+            elif (no == 9 and re.search(r"stopwatch|jangka sorong|caliper", _nama(alat["nama"]))
+                  and len({_tanpa_jenis(v) for v in isi}) == 1):
+                b.update(status=CEK, catatan="Hanya beda keterangan jenis (Digital/Analog/Vernier/Dial). "
+                                             "Cocokkan dengan wujud alat.")
         tambah(b)
 
     nom_ko = alat["nominal"]
@@ -191,6 +211,9 @@ def periksa(sub, ko, cp, ks):
     b = _sama(11, nom_ko, dcp("nominal"), ks["nominal"], norm=lambda v: tuple(bagian(v)[:pendek]))
     if b["status"] == OK and len({len(x) for x in isi}) > 1:
         b["catatan"] = "Hanya bagian yang ada di semua dokumen dibandingkan."
+    if (b["status"] == BEDA and re.search(r"th?ermo", _nama(alat["nama"]))
+            and len({_tulisan_suhu(v) for v in (nom_ko, dcp("nominal"), ks["nominal"]) if v}) == 1):
+        b.update(status=CEK, catatan="Hanya beda penulisan (derajat, tanda baca, atau spasi).")
     tambah(b)
 
     titik = []
@@ -339,8 +362,7 @@ def periksa(sub, ko, cp, ks):
     if ada_cp and titik:
         b25 = hasil[-2]
         b25["tabel"] = tabel_hasil(c["jenis"], titik, _status_titik, c.get("kelas_titik"))
-        salah = [f"{r['titik']}: kelas cerapan {r['kelas_cp']}, sertifikat {r['kelas_ks']}"
-                 for r in b25["tabel"] if r["s_kelas"]]
+        salah = _kelas_berulang(b25["tabel"])
         if salah:
             b25.update(status=BEDA, catatan="\n".join(filter(None, [b25["catatan"], *salah])))
 
@@ -456,6 +478,16 @@ def _status_titik(a, b):
         return ""
     dipotong = a is not None and z is not None and d and abs(z) <= abs(a) < abs(z) + 2 * batas and a * z >= 0
     return "CEK" if dipotong else "BEDA"
+
+
+def _kelas_berulang(tabel):
+    """Ketidakcocokan kelas yang sama cukup ditulis satu kali."""
+    sama = {}
+    for r in tabel:
+        if r["s_kelas"]:
+            sama.setdefault((r["kelas_cp"], r["kelas_ks"]), []).append(r["titik"])
+    return [f"Kelas cerapan {a}, sedangkan sertifikat {b} "
+            f"({', '.join(t) if len(t) <= 4 else f'{len(t)} titik'})" for (a, b), t in sama.items()]
 
 
 def _hasil(titik, jenis, no, satuan, ks):

@@ -39,3 +39,42 @@ def test_interval_dua_tabel_dan_konversi():
     assert len(titik) == 4
     for _, _, a, b in titik:
         assert abs(a - float(b.replace(",", "."))) < 1e-9
+
+
+def test_kelas_berspasi_sama_dan_temuan_berulang_sekali():
+    from pemeriksa.aturan import _kelas_berulang
+    kepala = ["No.", "Kelas", "Massa Nominal (g)", "Massa Konvensional (g)", "U (g)"]
+    cp = {"hasil": [{"nominal": 1, "bintang": False, "nilai": 1, "u": .1, "kelas": "F2"}]}
+    banding_anak_timbangan(cp, {"tabel": [[kepala, ["1.", "F 2", "1", "1", "0,1"]]]})
+    assert cp["kelas_titik"]["1 g"] == ("F2", "F2")
+    tabel = [{"titik": f"{i} g", "kelas_cp": "M1", "kelas_ks": "F2", "s_kelas": "BEDA"} for i in range(9)]
+    assert _kelas_berulang(tabel) == ["Kelas cerapan M1, sedangkan sertifikat F2 (9 titik)"]
+    assert _kelas_berulang(tabel[:2]) == ["Kelas cerapan M1, sedangkan sertifikat F2 (0 g, 1 g)"]
+
+
+def test_jenis_dan_penulisan_suhu():
+    from pemeriksa.aturan import _tanpa_jenis, _tulisan_suhu
+    assert _tanpa_jenis("Digital / HS-80TW") == _tanpa_jenis("HS- 80TW")
+    assert _tanpa_jenis("Dial / 530") != _tanpa_jenis("Vernier / 531")
+    assert len({_tulisan_suhu(s) for s in ("- / 2 C; - / 2 % RH", "- / 2 °C - / 2 %RH", "- / 2 oC - / 2 %RH",
+                                           "- / 2 derajat Celcius; - / 2 %RH")}) == 1
+    assert _tulisan_suhu("0 - 100 °C / 0,1 °C") == _tulisan_suhu("0-100 oC; 0.1 oC")
+    assert _tulisan_suhu("- / 2 °C") != _tulisan_suhu("- / 1 °C")
+
+
+def test_temuan_penulisan_jadi_ragu():
+    import copy
+
+    from pemeriksa.aturan import periksa
+    from test_aturan import KO, KS
+
+    def status(nama, model_ko, model_ks, nom_ko, nom_ks):
+        ko, ks = copy.deepcopy(KO), copy.deepcopy(KS)
+        ko["alat"][1].update(nama=nama, model=model_ko, nominal=nom_ko)
+        ks.update(nama=nama.upper(), model=model_ks, nominal=nom_ks)
+        h = {b["no"]: b["status"] for b in periksa("26.001-01.01", ko, None, ks)}
+        return h[9], h[11]
+
+    assert status("Stopwatch", "HS- 80TW", "Digital / HS-80TW", "0-3600 s", "0 - 3600 s") == ("CEK", "OK")
+    assert status("Thermohygrometer", "-", "-", "- / 2 C; - / 2 % RH", "- / 2 °C - / 2 %RH") == ("OK", "CEK")
+    assert status("Stopwatch", "HS-80TW", "Digital / HS-70W", "1 s", "2 s") == ("BEDA", "BEDA")
