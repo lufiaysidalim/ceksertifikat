@@ -2,6 +2,7 @@
 import io
 from xml.sax.saxutils import escape
 
+from .sorot import siapkan, susunan
 from .versi import VERSI
 from .waktu import waktu_lengkap
 from reportlab.graphics.shapes import Drawing, PolyLine
@@ -22,6 +23,7 @@ def gambar_tanda(status):
     return d
 
 
+STABILO = {"BEDA": "#ff9d96", "CEK": "#ffe45c"}
 WARNA_LATAR = {"BEDA": colors.HexColor("#fdecea"), "CEK": colors.HexColor("#fff6d6")}
 
 
@@ -39,14 +41,49 @@ def buat_pdf(order, data, masalah, waktu=None):
             return gambar_tanda(status)
         return p({"CEK": "CEK", "NA": "-"}[status])
 
-    def tabel(isi, lebar, status=()):
+    mungil = gaya["BodyText"].clone("mungil", fontSize=5.5, leading=6.3)
+
+    def stabilo(potongan, status, g=kecil):
+        return Paragraph("".join(
+            f'<font backColor="{STABILO[status]}">{escape(t)}</font>' if kena and status in STABILO else escape(t)
+            for t, kena in potongan), g)
+
+    def tabel_uji(data_tabel, sisi):
+        """Tabel kecil di dalam sel Cerapan/Sertifikat (cek 25 & 26)."""
+        isi_sel, gayanya = [], [("GRID", (0, 0), (-1, -1), .3, colors.grey), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                ("BACKGROUND", (0, 0), (-1, -1), colors.white),
+                                ("LEFTPADDING", (0, 0), (-1, -1), 1.5), ("RIGHTPADDING", (0, 0), (-1, -1), 1.5),
+                                ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 1)]
+        kelompok = susunan(data_tabel, sisi)
+        if not kelompok:
+            return p("-")
+        n = len(kelompok[0][1])
+        for nama, kepala, baris_uji in kelompok:
+            if nama:
+                i = len(isi_sel)
+                isi_sel.append([Paragraph(f"<b>{escape(nama)}</b>", mungil)] + [""] * (n - 1))
+                gayanya.append(("SPAN", (0, i), (-1, i)))
+            i = len(isi_sel)
+            isi_sel.append([Paragraph(f"<b>{escape(k)}</b>", mungil) for k in kepala])
+            gayanya.append(("BACKGROUND", (0, i), (-1, i), colors.HexColor("#eef2f8")))
+            for r in baris_uji:
+                i = len(isi_sel)
+                isi_sel.append([Paragraph(escape(t), mungil) for t, _ in r])
+                gayanya += [("BACKGROUND", (j, i), (j, i), colors.HexColor(STABILO[s]))
+                            for j, (_, s) in enumerate(r) if s in STABILO]
+        lebar = [9, 16, 19, 16] if n == 4 else [22, 20, 18]
+        t = Table(isi_sel, colWidths=[w * mm for w in lebar])
+        t.setStyle(TableStyle(gayanya))
+        return t
+
+    def tabel(isi, lebar, status=(), tambahan=()):
         t = Table(isi, colWidths=[w * mm for w in lebar], repeatRows=1, splitInRow=1)
         gayanya = [("GRID", (0, 0), (-1, -1), .4, colors.grey), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                    ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#dbe5f1"))]
         gayanya += [("BACKGROUND", (0, i), (-1, i), WARNA_LATAR[s])
                     for i, s in enumerate(status, 1) if s in WARNA_LATAR]
-        t.setStyle(TableStyle(gayanya))
+        t.setStyle(TableStyle(gayanya + list(tambahan)))
         return t
 
     isi = [Paragraph(f"Hasil Pemeriksaan Order {escape(order)}", gaya["Title"])]
@@ -87,9 +124,21 @@ def buat_pdf(order, data, masalah, waktu=None):
                 v = v[:420] + f" ... (total {v.count(';') + 1} titik)"
             return p(v[:110] + " ..." if b["no"] == 23 and b["status"] == "OK" and len(v) > 110 else v)
 
-        rows += [[p(b["no"]), p(b["poin"]), tanda(b["status"]), ringkas_teks(b, b["ko"]),
-                  ringkas_teks(b, b["cp"]), ringkas_teks(b, b["ks"]), p(b["catatan"])] for b in baris]
-        lembar = [judul, tabel(rows, (8, 27, 10, 45, 62, 62, 53), [b["status"] for b in baris])]
+        gabung, data_uji = [], None
+        for b in siapkan(baris):
+            sel = {k: stabilo(b["sorot"][k], b["status"]) if k in b.get("sorot", {}) else ringkas_teks(b, b[k])
+                   for k in ("ko", "cp", "ks")}
+            if b["no"] == 25 and b.get("tabel"):
+                data_uji = b["tabel"]
+                sel["cp"], sel["ks"] = tabel_uji(data_uji, "cp"), tabel_uji(data_uji, "ks")
+            elif b["no"] == 26 and data_uji:  # satu sel dengan baris 25
+                i = len(rows)
+                gabung += [("SPAN", (4, i - 1), (4, i)), ("SPAN", (5, i - 1), (5, i)),
+                           ("BACKGROUND", (4, i - 1), (5, i), colors.white)]
+                sel["cp"] = sel["ks"] = ""
+            rows.append([p(b["no"]), p(b["poin"]), tanda(b["status"]), sel["ko"], sel["cp"], sel["ks"],
+                         p(b["catatan"])])
+        lembar = [judul, tabel(rows, (8, 27, 10, 45, 62, 62, 53), [b["status"] for b in baris], gabung)]
         # satu sub order = satu lembar (diperkecil bila isinya banyak)
         isi.append(KeepInFrame(272 * mm, 196 * mm, lembar, mode="shrink"))
 

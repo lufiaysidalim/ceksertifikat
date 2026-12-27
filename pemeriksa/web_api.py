@@ -6,6 +6,7 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
+from .sorot import siapkan
 from . import alat, aturan, riwayat
 from .laporan import buat_pdf, hitung
 from .proses import langkah
@@ -93,7 +94,7 @@ def evaluasi(kode):
     r = _cari_evaluasi(kode)
     data = riwayat.terapkan(r["order"], r["data"])
     return {"order": r["order"], "waktu": waktu_lengkap(r["waktu"]), "masalah": r.get("masalah", []),
-            "sub": [{"sub": s, "jumlah": hitung(b), "baris": b} for s, b in data.items()],
+            "sub": [{"sub": s, "jumlah": hitung(b), "baris": siapkan(b)} for s, b in data.items()],
             **_temuan(r["order"], r["data"])}
 
 

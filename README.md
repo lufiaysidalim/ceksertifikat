@@ -36,3 +36,5 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.013: kolom "Database Pemeriksaan"; peringatan bila folder pemeriksa di GitHub masih versi lama.
 - v b0.014: versi database bejana ukur 26.07.16; gelas ukur dan labu ukur 26.01.26.
 - v b0.015: pemeriksaan 43 (versi cerapan dibandingkan dengan database, `VERSI_DATABASE` di `pemeriksa/alat.py`).
+- v b0.016: nama panggilan/terpotong diterima; satuan hasil dikonversi; tabel sertifikat kiri-kanan dengan kolom Kelas; kolom No/Hasil tidak terpotong; judul kotak menempel saat digulir.
+- v b0.017: cek 25 dan 26 digabung menjadi tabel hasil pengujian; stabilo pada bagian bermasalah (hilang bila temuan disembunyikan/dihapus); kelas anak timbangan per butir dibandingkan.

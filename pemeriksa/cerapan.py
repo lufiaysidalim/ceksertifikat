@@ -7,7 +7,7 @@ Untuk menambah jenis alat: tulis dua fungsi itu, lalu daftarkan di JENIS.
 """
 import re
 
-from .util import angka, rapi, SUB
+from .util import angka, rapi, konversi, satuan_dari, SUB
 
 
 def _putih(warna):
@@ -65,7 +65,7 @@ def baca_anak_timbangan(hal, tabel, teks):
             if kls and len(isi) > 8 and isi[-1] in ("PASS", "FAIL") and isi[kls + 1] in ("PASS", "FAIL"):
                 n = isi[0]
                 hasil.append({"nominal": _no(n), "bintang": "*" in n, "nilai": _no(isi[kls - 2]),
-                              "u": _no(isi[-2]) / 1000, "k": isi[-3]})
+                              "u": _no(isi[-2]) / 1000, "k": isi[-3], "kelas": isi[kls]})
     standar = re.findall(r"([EF]\d|M\d)\s*\(NS:\s*([\d, ]+)\)", teks)
     std = f"{standar[-1][0]} (NS: {standar[-1][1]})" if standar else ""
     g = lambda label: sel.get(label.casefold(), "")
@@ -83,26 +83,29 @@ def baca_anak_timbangan(hal, tabel, teks):
 def banding_anak_timbangan(cp, ks):
     baris_ks = {}
     for t in ks["tabel"]:
-        judul = " ".join(rapi(c) for c in t[0])
-        satuan = [1e-3 if s == "mg" else 1.0 for s in re.findall(r"Nominal \((mg|g|kg)\)", judul)]
+        judul = [rapi(c) for c in t[0]]
+        kolom = [(i, satuan_dari(c, "g")) for i, c in enumerate(judul) if "Nominal" in c]
+        k_kelas = {i: max((j for j, x in enumerate(judul[:i]) if x == "Kelas"), default=None) for i, _ in kolom}
         for baris in t[1:]:
-            isi = [rapi(c) for c in baris if c not in (None, "")]
-            blok = [isi[i:i + 4] for i in range(0, len(isi), 4)] if len(isi) % 4 == 0 else [isi]
-            # baris sisa (hanya kolom kanan) memakai satuan kolom terakhir
-            offset = len(satuan) - len(blok)
-            for i, b in enumerate(blok):
-                b = b[-3:]
-                if len(b) == 3 and re.match(r"\d", b[0]) and satuan:
-                    f = satuan[offset + i]
-                    baris_ks[(round(angka(b[0]) * f, 9), "*" in b[0])] = (b[1], b[2], f)
-    titik = []
+            isi = [rapi(c) for c in baris]
+            for i, satuan in kolom:
+                b = isi[i:i + 3]  # nominal, massa konvensional, ketidakpastian
+                if len(b) == 3 and re.match(r"\d", b[0]):
+                    baris_ks[(round(konversi(angka(b[0]), satuan, "g"), 9), "*" in b[0])] = (b[1], b[2], satuan,
+                        isi[k_kelas[i]] if k_kelas[i] is not None else "")
+    titik, kelas = [], {}
+    nama = lambda n, bintang, satuan: f"{konversi(n, 'g', satuan):g}{'*' if bintang else ''} {satuan}"
     for r in cp["hasil"]:
-        label = f"{r['nominal']:g}{'*' if r['bintang'] else ''} g"
-        nilai, u, f = baris_ks.pop((round(r["nominal"], 9), r["bintang"]), (None, None, 1))
-        titik.append(("N", label, r["nilai"] / f, nilai))
-        titik.append(("U", label, r["u"] / f, u))
-    for (n, b), (nilai, u, f) in baris_ks.items():
-        titik.append(("N", f"{n:g}{'*' if b else ''} g", None, nilai))
+        nilai, u, satuan, kelas_ks = baris_ks.pop((round(r["nominal"], 9), r["bintang"]), (None, None, "g", ""))
+        label = nama(r["nominal"], r["bintang"], satuan)
+        kelas[label] = (r.get("kelas", ""), kelas_ks)
+        titik.append(("N", label, konversi(r["nilai"], "g", satuan), nilai))
+        titik.append(("U", label, konversi(r["u"], "g", satuan), u))
+    for (n, b), (nilai, u, satuan, kelas_ks) in baris_ks.items():
+        label = nama(n, b, satuan)
+        kelas[label] = ("", kelas_ks)
+        titik.append(("N", label, None, nilai))
+    cp["kelas_titik"] = kelas
     return titik
 
 
@@ -261,23 +264,27 @@ def baca_gelas_ukur(hal, tabel, teks):
 
 
 def banding_gelas_ukur(cp, ks):
-    baris_ks, bagian = {}, None
+    baris_ks, bagian, satuan = {}, None, ["ml", "ml", "ml"]
     for t in ks["tabel"]:
         for b in t:
             isi = [rapi(c) for c in b if c not in (None, "")]
             if isi and isi[0].startswith("Pengujian "):
                 bagian = isi[0].split()[1].casefold()
-            elif len(isi) == 4 and isi[0].isdigit():
-                baris_ks[(bagian, isi[0])] = isi
+            elif len(isi) == 4 and isi[0].startswith("Volume"):
+                satuan = [satuan_dari(x, "ml") for x in isi[:3]]
+            elif len(isi) == 4 and re.match(r"\d", isi[0]):
+                nominal = round(konversi(angka(isi[0]), satuan[0], "ml"), 6)
+                baris_ks[(bagian, nominal)] = (isi[1], isi[2], satuan[1], satuan[2])
     # tabel cerapan/sertifikat tidak terbaca atau tidak berpasangan: cek manual, jangan menebak
-    if not any((bag, n) in baris_ks for bag, daftar in cp["hasil"].items() for n, _, _ in daftar):
+    if not any((bag, float(n)) in baris_ks for bag, daftar in cp["hasil"].items() for n, _, _ in daftar):
         return []
     titik = []
     for bag, daftar in cp["hasil"].items():
         for n, v, u in daftar:
-            b = baris_ks.pop((bag, n), [None] * 4)
-            titik += [("N", f"{bag} {n} mL", _no(v), b[1]), ("U", f"{bag} {n} mL", _no(u) if u else None, b[2])]
-    titik += [("N", f"{k[0]} {k[1]} mL", None, b[1]) for k, b in baris_ks.items()]
+            nilai, uk, sn, su = baris_ks.pop((bag, float(n)), (None, None, "ml", "ml"))
+            titik += [("N", f"{bag} {n} mL", konversi(_no(v), "ml", sn), nilai),
+                      ("U", f"{bag} {n} mL", konversi(_no(u), "ml", su) if u else None, uk)]
+    titik += [("N", f"{k[0]} {k[1]:g} mL", None, v[0]) for k, v in baris_ks.items()]
     return titik
 
 
@@ -357,9 +364,13 @@ def baca_timbangan(hal, tabel, teks):
 
 def banding_timbangan(cp, ks):
     h, titik, jenis, ks_baris = cp["hasil"], [], None, {}
+    satuan = "g"
+    g = lambda x: konversi(float(x), "g", satuan)  # angka cerapan (g) ke satuan sertifikat
     for t in ks["tabel"]:
         for b in t:
             isi = [rapi(c) for c in b]
+            if any("Muatan" in c for c in isi):
+                satuan = satuan_dari(" ".join(c for c in isi if "Muatan" in c), "g")
             if len(isi) != 8:
                 continue
             jenis = isi[1].split(" Tipe")[0] or jenis
@@ -373,26 +384,26 @@ def banding_timbangan(cp, ks):
     for nama, label in (("Tare", "tare"), ("Weighing", "weighing")):
         sisa = list(ks_baris.get(nama, []))
         for muatan, naik, turun, u in h[nama]:
-            b = next((x for x in sisa if angka(x[3]) == float(muatan)), None)
+            b = next((x for x in sisa if angka(x[3]) is not None and abs(angka(x[3]) - g(muatan)) < 1e-9), None)
             if b:
                 sisa.remove(b)
             b = b or [None] * 8
             judul = f"{label} {muatan} g"
-            titik += [("N", judul + " naik", float(naik), b[4]), ("N", judul + " turun", float(turun), b[5]),
-                      ("U", judul, float(u), b[6])]
+            titik += [("N", judul + " naik", g(naik), b[4]), ("N", judul + " turun", g(turun), b[5]),
+                      ("U", judul, g(u), b[6])]
         titik += [("N", f"{label} {x[3]} g hanya di sertifikat", None, x[4]) for x in sisa]
     eks = {x[2]: x for x in ks_baris.get("Eccentricity", [])}
     for pos, nilai in h["Eccentricity"]:
-        titik.append(("N", f"eksentrisitas posisi {pos}", float(nilai), eks.get(pos, [None] * 8)[4]))
+        titik.append(("N", f"eksentrisitas posisi {pos}", g(nilai), eks.get(pos, [None] * 8)[4]))
     ada = {pos for pos, _ in h["Eccentricity"]}
     titik += [("N", f"eksentrisitas posisi {p} hanya di sertifikat", None, x[4]) for p, x in eks.items() if p not in ada]
     for nama in ("Zero", "TareSet"):
         if h[nama]:
             b = ks_baris.get(nama, [[None] * 8])[0]
-            titik.append(("N", f"{nama} muatan", float(h[nama][0]), b[3]))
-            titik.append(("N", f"{nama} kesalahan", float(h[nama][1]), b[4]))
+            titik.append(("N", f"{nama} muatan", g(h[nama][0]), b[3]))
+            titik.append(("N", f"{nama} kesalahan", g(h[nama][1]), b[4]))
     b = ks_baris.get("Repeat", [[None] * 8])[0]
-    titik.append(("N", "repeatability", _no(h["Repeat"]) if h["Repeat"] else None, b[6]))
+    titik.append(("N", "repeatability", g(_no(h["Repeat"])) if h["Repeat"] else None, b[6]))
     return titik
 
 
@@ -449,21 +460,33 @@ def banding_interval(cp, ks):
         return []  # tabel tidak terbaca: minta periksa manual, jangan menebak
     lihat = {}
     for t in ks["tabel"]:
-        u = None
+        judul, u_kolom = [], {}
         for b in t:
             isi = [rapi(c) for c in b]
-            m = re.match(r"0 - (\d+)", isi[0])
-            if m:
-                u = isi[2] or u
-                lihat[m[1]] = (isi[1], u)
+            if any("Koreksi" in c for c in isi):
+                judul, u_kolom = isi, {}
+                continue
+            for i, sel in enumerate(isi[:-1]):
+                m = re.match(r"0 ?- ?([\d.,]+)", sel)
+                if not m:
+                    continue
+                kepala = lambda j: judul[j] if j < len(judul) else ""
+                satuan = satuan_dari(kepala(i), satuan_dari(m.string.replace(m[0], "(", 1) + ")", "mm"))
+                sk = satuan_dari(kepala(i + 1), satuan)
+                su = satuan_dari(kepala(i + 2), sk)
+                if i + 2 < len(isi) and isi[i + 2]:
+                    u_kolom[i] = isi[i + 2]  # sel gabungan: berlaku untuk baris di bawahnya
+                nominal = round(konversi(angka(m[1]), satuan, "mm"), 6)
+                lihat[nominal] = (isi[i + 1], u_kolom.get(i), sk, su)
     titik = []
     for nominal, koreksi in cp["hasil"]:
-        k, u = lihat.pop(nominal, (None, None))
+        k, u, sk, su = lihat.pop(round(float(nominal), 6), (None, None, "mm", "mm"))
         label = f"0 - {nominal} mm"
-        titik.append(("N", label, float(koreksi), k))
-        cocok = next((x for x in cp["u_set"] if u and _no(x) == _no(u)), None)
-        titik.append(("U", label, _no(cocok) if cocok else (_no(min(cp["u_set"])) if cp["u_set"] else None), u))
-    titik += [("N", f"0 - {n} mm hanya di sertifikat", None, k) for n, (k, _) in lihat.items()]
+        titik.append(("N", label, konversi(float(koreksi), "mm", sk), k))
+        calon = [konversi(_no(x), "mm", su) for x in cp["u_set"]]
+        cocok = next((x for x in calon if u and abs(x - _no(u.replace("±", "").strip())) < 1e-9), None)
+        titik.append(("U", label, cocok if cocok is not None else (min(calon) if calon else None), u))
+    titik += [("N", f"0 - {n:g} mm hanya di sertifikat", None, v[0]) for n, v in lihat.items()]
     return titik
 
 
@@ -495,7 +518,7 @@ def baca_bejana(hal, tabel, teks):
 
 
 def banding_bejana(cp, ks):
-    lihat, kolom = {}, []
+    lihat, kolom, satuan = {}, [], {}
     for t in ks["tabel"]:
         for b in t:
             isi = [rapi(c) for c in b if c not in (None, "")]
@@ -504,12 +527,13 @@ def banding_bejana(cp, ks):
             for nama in BARIS_BEJANA:
                 if isi and isi[0].casefold().startswith(nama.casefold()):
                     lihat[nama] = isi[1:]
+                    satuan[nama] = satuan_dari(isi[0], "ml")
     titik = []
     for nama, nilai in cp["hasil"].items():
         ks_nilai = lihat.get(nama, [])
         for i, suhu in enumerate(kolom or ["28", "20", "15,6", "15"]):
             titik.append(("U" if nama == "Ketidakpastian" else "N", f"{nama} {suhu} °C",
-                          _no(nilai[i]) if i < len(nilai) else None,
+                          konversi(_no(nilai[i]), "ml", satuan.get(nama, "ml")) if i < len(nilai) else None,
                           ks_nilai[i] if i < len(ks_nilai) else None))
     return titik
 

@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.015";
+const VERSI = "b0.017";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -59,6 +59,29 @@ const pesan = (teks, jenis = "") => el("div", { class: `pesan ${jenis}` }, teks)
 const tabel = (kepala, baris, kelas = []) => el("div", { class: "gulung" }, el("table", {},
   el("tr", {}, kepala.map((k) => el("th", {}, k))),
   baris.map((b, i) => el("tr", { class: kelas[i] }, b.map((s) => el("td", {}, s))))));
+// stabilo: kuning = ragu-ragu, merah = tidak sesuai
+const sorot = (b, k) => b.sorot?.[k]
+  ? b.sorot[k].map(([teks, kena]) => (kena ? el("mark", { class: b.status }, teks) : teks)) : String(b[k]);
+const tabelUji = (kelompok) => (kelompok.length ? kelompok.flatMap(([nama, kepala, baris]) => [
+  nama ? el("div", { class: "jenis-uji" }, nama) : null,
+  el("table", { class: "uji" }, el("tr", {}, kepala.map((k) => el("th", {}, k))),
+    baris.map((r) => el("tr", {}, r.map(([teks, s]) => el("td", {}, s ? el("mark", { class: s }, teks) : teks))))),
+]) : "-");
+
+function tabelPeriksa(baris) {
+  const uji = baris.find((b) => b.no === 25)?.tabel;
+  const gabung = uji && baris.some((b) => b.no === 26);
+  return el("div", { class: "gulung" }, el("table", { class: "periksa" },
+    el("tr", {}, ["No", "Poin", "Hasil", "Catatan", "Kartu order", "Cerapan", "Sertifikat"].map((k) => el("th", {}, k))),
+    baris.map((b) => {
+      let sel;
+      if (uji && b.no === 25) {  // cerapan dan sertifikat baris 25-26 digabung, berisi tabel hasil
+        sel = [b.sisi_cp, b.sisi_ks].map((k) => el("td", { class: "hasil-uji", rowSpan: gabung ? 2 : 1 }, ...[tabelUji(k)].flat().filter(Boolean)));
+      } else sel = gabung && b.no === 26 ? [] : [el("td", {}, sorot(b, "cp")), el("td", {}, sorot(b, "ks"))];
+      return el("tr", { class: b.status }, el("td", {}, String(b.no)), el("td", {}, b.poin), el("td", {}, IKON[b.status]),
+        el("td", { class: "catatan" }, b.catatan), el("td", {}, sorot(b, "ko")), ...sel);
+    })));
+}
 const jumlah = (t) => `❌ ${t.filter((x) => x.status === "BEDA").length}  ⚠️ ${t.filter((x) => x.status === "CEK").length}`;
 
 async function jalankan(aksi) {
@@ -211,9 +234,7 @@ async function hasil() {
     el("details", {}, el("summary", {}, "Sembunyikan / hapus temuan"), kelola(h)),
     h.sub.map((s) => el("details", { open: s.jumlah.BEDA > 0 },
       el("summary", {}, `${s.sub}  |  ❌ ${s.jumlah.BEDA}  ⚠️ ${s.jumlah.CEK}`),
-      tabel(["No", "Poin", "Hasil", "Catatan", "Kartu order", "Cerapan", "Sertifikat"],
-        s.baris.map((b) => [String(b.no), b.poin, IKON[b.status], b.catatan, String(b.ko), String(b.cp), String(b.ks)]),
-        s.baris.map((b) => b.status))))];
+      tabelPeriksa(s.baris)))];
 }
 
 const HALAMAN = {
@@ -359,3 +380,8 @@ async function buka(nama, tetapTerbuka = false) {
 
 $("#menu").append(...Object.keys(HALAMAN).map((n) => el("button", { type: "button", onclick: () => buka(n) }, n)));
 buka("Evaluasi Baru");
+
+// menutup kotak dari judul yang menempel di atas: kembali ke posisi kotak itu
+document.addEventListener("toggle", (e) => {
+  if (!e.target.open && e.target.getBoundingClientRect().top < 0) e.target.scrollIntoView();
+}, true);

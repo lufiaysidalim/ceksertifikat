@@ -10,7 +10,7 @@ const PAKET = [
   "57/66/e040586fe6f9ae7f3a6986186653791fb865947f0b745290ee4ab026b834/reportlab-4.4.4-py3-none-any.whl",
 ];
 const MODUL = ["__init__", "alat", "aturan", "cerapan", "ekstrak", "laporan", "paraf", "proses", "riwayat",
-  "surat", "tanggal_bebas", "util", "versi", "waktu", "web_api"];
+  "sorot", "surat", "tanggal_bebas", "util", "versi", "waktu", "web_api"];
 
 // Pillow dan pypdfium2 hanya untuk gambar, yang tidak dipakai pemeriksaan: diganti tiruan agar ringan.
 const SIAPKAN = `

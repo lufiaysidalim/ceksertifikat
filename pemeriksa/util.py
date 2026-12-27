@@ -54,3 +54,24 @@ def tulis_tanggal(d):
 # Nomor order 00.000-00, order khusus V00.000-00; sub order ditambah .00
 ORDER = r"(?:(?<![A-Za-z])V)?\d{2}\.\d{3}-\d{2}"
 SUB = ORDER + r"\.\d{2}"
+
+
+# Satuan -> (besaran, nilai dalam satuan dasar)
+SATUAN = {"mg": ("massa", 1e-3), "g": ("massa", 1.0), "kg": ("massa", 1e3),
+          "ml": ("volume", 1.0), "l": ("volume", 1e3),
+          "mm": ("panjang", 1.0), "cm": ("panjang", 10.0), "m": ("panjang", 1e3)}
+
+
+def satuan_dari(teks, bawaan):
+    """Satuan dalam kurung pada judul kolom/baris, mis. "Koreksi (cm)". Tanpa satuan: `bawaan`."""
+    for s in re.findall(r"\(\s*([A-Za-z]{1,2})\s*\)", teks or ""):
+        if SATUAN.get(s.casefold(), ("",))[0] == SATUAN[bawaan.casefold()][0]:
+            return s.casefold()
+    return bawaan.casefold()
+
+
+def konversi(nilai, dari, ke):
+    """Ubah angka dari satu satuan ke satuan lain yang sebesaran."""
+    if nilai is None or dari.casefold() == ke.casefold():
+        return nilai
+    return nilai * SATUAN[dari.casefold()][1] / SATUAN[ke.casefold()][1]

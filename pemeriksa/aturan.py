@@ -5,10 +5,11 @@ import os
 import re
 from pathlib import Path
 
+from .sorot import angka_teks, tabel_hasil
 from .alat import cek_versi, masa_berlaku
 from .cerapan import JENIS
 from .tanggal_bebas import kandidat, urutan
-from .util import angka, kunci, rapi, semua_angka, tanggal, tulis_tanggal
+from .util import angka, kunci, rapi, semua_angka, tanggal, tulis_tanggal, SATUAN
 
 OK, BEDA, CEK, NA = "OK", "BEDA", "CEK", "NA"
 
@@ -52,9 +53,33 @@ def _sama(no, ko=None, cp=None, ks="", norm=kunci, catatan=""):
 
 
 def _orang(s):
-    """Nama tanpa gelar; dua petugas dipisah "/" menjadi dua nama."""
+    """Nama tanpa gelar; dua petugas dipisah "/" menjadi beberapa nama."""
     daftar = s if isinstance(s, list) else s.split(" / ")
-    return sorted(kunci(n).split(",")[0] for n in daftar if n)
+    daftar = [x for n in daftar for x in n.split(" / ")]
+    return sorted(filter(None, (" ".join(kunci(n).split(",")[0].replace(".", " ").split()) for n in daftar)))
+
+
+def _panggilan(pendek, lengkap):
+    """Nama di kartu order ("Agung DY") cocok dengan nama lengkap ("Agung Dwi Yulianta")?
+    Tiap kata harus berupa awal sebuah kata, atau inisial beberapa kata berurutan."""
+    kata, i = lengkap.split(), 0
+    for p in pendek.split():
+        while i < len(kata):
+            if kata[i].startswith(p):
+                i += 1
+                break
+            if i and len(p) <= len(kata) - i and all(kata[i + j][0] == h for j, h in enumerate(p)):
+                i += len(p)
+                break
+            i += 1
+        else:
+            return False
+    return True
+
+
+def _orang_sama(a, b):
+    """Dua daftar nama lengkap orangnya sama; salah satu boleh terpotong."""
+    return len(a) == len(b) and all(any(x.startswith(y) or y.startswith(x) for y in b) for x in a)
 
 
 def _lokasi(s):
@@ -200,14 +225,16 @@ def periksa(sub, ko, cp, ks):
                       catatan="" if ok else "Koefisien muai tidak sama."))
 
     def petugas():
-        ok = _orang(c["teknisi"]) == _orang(ks["teknisi"]) and bool(c["teknisi"])
-        ok = ok and all(any(kunci(n) in t for t in _orang(c["teknisi"])) for n in alat["teknisi"])
+        ok = bool(c["teknisi"]) and _orang_sama(_orang(c["teknisi"]), _orang(ks["teknisi"]))
+        lengkap = _orang(c["teknisi"]) + _orang(ks["teknisi"])
+        ok = ok and all(any(_panggilan(n, t) for t in lengkap) for n in _orang(alat["teknisi"]))
         return _baris(15, OK if ok else BEDA, " / ".join(alat["teknisi"]),
                       " / ".join(c["teknisi"]), ks["teknisi"], "" if ok else "Nama teknisi tidak cocok.")
     dari_cp(15, petugas)
 
     def penyelia():
-        ok = kunci(alat["penyelia"]) in kunci(c["penyelia"])
+        ok = all(any(_panggilan(n, t) for t in _orang(c["penyelia"])) for n in _orang(alat["penyelia"]))
+        ok = ok and bool(_orang(c["penyelia"]))
         return _baris(16, OK if ok else BEDA, alat["penyelia"], c["penyelia"],
                       catatan="" if ok else "Nama penyelia tidak cocok.")
     dari_cp(16, penyelia)
@@ -309,6 +336,13 @@ def periksa(sub, ko, cp, ks):
 
     dari_cp(25, lambda: _hasil(titik, "N", 25, satuan, ks))
     dari_cp(26, lambda: _hasil(titik, "U", 26, satuan, ks))
+    if ada_cp and titik:
+        b25 = hasil[-2]
+        b25["tabel"] = tabel_hasil(c["jenis"], titik, _status_titik, c.get("kelas_titik"))
+        salah = [f"{r['titik']}: kelas cerapan {r['kelas_cp']}, sertifikat {r['kelas_ks']}"
+                 for r in b25["tabel"] if r["s_kelas"]]
+        if salah:
+            b25.update(status=BEDA, catatan="\n".join(filter(None, [b25["catatan"], *salah])))
 
     def faktor_k():
         ok = ks["k"] == "2" and c["k"] <= {"2"}
@@ -412,29 +446,37 @@ def _pengesahan(c, acuan):
     return hasil
 
 
+def _status_titik(a, b):
+    """"" sesuai, "CEK" angka dipotong bukan dibulatkan, "BEDA" tidak sesuai."""
+    z = angka(b.replace("±", "")) if b else None
+    d = re.search(r"[.,](\d+)", b or "")
+    batas = .5 * 10 ** -(len(d[1]) if d else 0)
+    # cocok bila sama setelah dibulatkan ke jumlah desimal sertifikat
+    if a is not None and z is not None and abs(a - z) <= batas * (1 + 1e-6):
+        return ""
+    dipotong = a is not None and z is not None and d and abs(z) <= abs(a) < abs(z) + 2 * batas and a * z >= 0
+    return "CEK" if dipotong else "BEDA"
+
+
 def _hasil(titik, jenis, no, satuan, ks):
-    """25: nilai hasil uji, 26: ketidakpastian."""
+    """25: nilai hasil uji, 26: ketidakpastian. Catatan hanya memuat yang tidak sesuai."""
     daftar = [t for t in titik if t[0] == jenis]
     if not daftar:
         return _baris(no, CEK, catatan="Tabel hasil tidak terbaca. Periksa manual.")
     beda, potong = [], []
     for _, label, a, b in daftar:
-        z = angka(b.replace("±", "")) if b else None
-        d = re.search(r"[.,](\d+)", b or "")
-        batas = .5 * 10 ** -(len(d[1]) if d else 0)
-        # cocok bila sama setelah dibulatkan ke jumlah desimal sertifikat
-        if a is None or z is None or abs(a - z) > batas * (1 + 1e-6):
-            pesan = f"{label}: cerapan {'-' if a is None else f'{a:.10g}'}, sertifikat {b or '-'}"
-            # sama bila angka cerapan dipotong (bukan dibulatkan): tandai untuk dilihat
-            dipotong = a is not None and z is not None and d and abs(z) <= abs(a) < abs(z) + 2 * batas and a * z >= 0
-            (potong if dipotong else beda).append(pesan)
-    if not re.search(rf"\({satuan}\)|\( {satuan} \)", rapi(ks["teks"])):
+        status = _status_titik(a, b)
+        if status:
+            pesan = f"{label}: cerapan {angka_teks(a)}, sertifikat {b or '-'}"
+            (potong if status == "CEK" else beda).append(pesan)
+    # satuan lain yang sebesaran boleh (angkanya sudah dikonversi)
+    besaran = SATUAN.get(satuan.casefold(), ("",))[0]
+    boleh = "|".join([s for s, v in SATUAN.items() if v[0] == besaran] or [satuan])
+    if not re.search(rf"(?i)\(\s*(?:{boleh})\s*\)", rapi(ks["teks"])):
         beda.append(f"satuan ({satuan}) tidak ada di tabel")
-    cp = "; ".join(f"{t[1]}: {t[2]:.10g}" for t in daftar if t[2] is not None)
+    cp = "; ".join(f"{t[1]}: {angka_teks(t[2])}" for t in daftar if t[2] is not None)
     sert = "; ".join(f"{t[1]}: {t[3]}" for t in daftar if t[3] is not None)
-    def ringkas(d):
-        return "; ".join(d[:6]) + (f"; ... (+{len(d) - 6})" if len(d) > 6 else "")
-    catatan = ringkas(beda)
+    catatan = "\n".join(beda)
     if potong:
-        catatan += ("; " if beda else "") + "Angka dipotong, bukan dibulatkan: " + ringkas(potong)
+        catatan += ("\n" if beda else "") + "Angka dipotong, bukan dibulatkan:\n" + "\n".join(potong)
     return _baris(no, BEDA if beda else CEK if potong else OK, cp=cp, ks=sert, catatan=catatan)
