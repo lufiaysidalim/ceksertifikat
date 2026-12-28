@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.048";
+const VERSI = "b0.049";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -22,7 +22,7 @@ worker.onmessage = async ({ data }) => {
   else if (data.siap) {
     info = await panggil("info");
     siap = true;
-    tutupMemuat();
+    tutupMemuat(true);
     if (info.versi !== `v ${VERSI}`) {  // sebagian file di GitHub masih versi lama
       status.hidden = false;
       status.className = "pesan salah";
@@ -169,10 +169,16 @@ function bukaMemuat() {
   sibuk = false; // halaman boleh dimuat ulang tanpa ditanya
   jamMemuat = setTimeout(() => { $("#hitung").textContent = "Pertama kali bisa beberapa menit."; }, 15000);
 }
-function tutupMemuat() {
+// berhasil: lingkaran berubah menjadi kertas dan kaca pembesar dulu, baru jendela ditutup
+function tutupMemuat(berhasil = false) {
   clearTimeout(jamMemuat);
-  $("#lapis").classList.remove("memuat");
-  tutupLapis();
+  const tutup = () => { $("#lapis").classList.remove("memuat", "siap"); tutupLapis(); };
+  if (!berhasil) return tutup();
+  clearInterval(jam);
+  $("#lapis").classList.add("siap");
+  $("#judul").textContent = "Sistem siap";
+  $("#hitung").textContent = "";
+  setTimeout(tutup, 1600);
 }
 
 const JUDUL = { "kartu order": "Membaca Kartu Order", cerapan: "Membaca Cerapan", sertifikat: "Membaca Sertifikat",

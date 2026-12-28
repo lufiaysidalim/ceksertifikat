@@ -3,21 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pemeriksa Sertifikat v b0.048</title>
+  <title>Pemeriksa Sertifikat v b0.049</title>
   <link rel="icon" href="./ikon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./gaya.css?v=b0.048">
+  <link rel="stylesheet" href="./gaya.css?v=b0.049">
 </head>
 <body>
   <div id="bingkai">
     <nav id="menu" aria-label="Menu"></nav>
     <main>
-      <header><img src="./ikon.svg" alt=""> Pemeriksa Sertifikat <small>v b0.048</small></header>
+      <header><img src="./ikon.svg" alt=""> Pemeriksa Sertifikat <small>v b0.049</small></header>
       <div id="status" class="pesan" hidden></div>
       <div id="isi"></div>
     </main>
   </div>
   <div id="lapis" hidden>
     <div id="kotak" role="alertdialog" aria-live="polite">
+      <div id="gambar">
       <svg viewBox="0 0 130 140" aria-hidden="true">
         <path d="M20 8h66l26 26v98H20z" fill="#fff" stroke="#24466e" stroke-width="4" stroke-linejoin="round"/>
         <path d="M86 8v26h26" fill="#cfdcee" stroke="#24466e" stroke-width="4" stroke-linejoin="round"/>
@@ -29,29 +30,30 @@
       </svg>
       <svg class="putar" viewBox="0 0 512 512" aria-hidden="true">
         <g fill="none" stroke-width="26" stroke-linecap="round">
-          <path d="M256 13v74" transform="rotate(0 256 256)" stroke="#47c1fb" opacity="1.00"/>
-          <path d="M256 13v74" transform="rotate(22.5 256 256)" stroke="#58baf9" opacity="0.94"/>
-          <path d="M256 13v74" transform="rotate(45 256 256)" stroke="#68b2f7" opacity="0.88"/>
-          <path d="M256 13v74" transform="rotate(67.5 256 256)" stroke="#79aaf4" opacity="0.83"/>
-          <path d="M256 13v74" transform="rotate(90 256 256)" stroke="#8aa3f2" opacity="0.77"/>
-          <path d="M256 13v74" transform="rotate(112.5 256 256)" stroke="#9a9cf0" opacity="0.71"/>
-          <path d="M256 13v74" transform="rotate(135 256 256)" stroke="#ab94ee" opacity="0.65"/>
-          <path d="M256 13v74" transform="rotate(157.5 256 256)" stroke="#ab94ee" opacity="0.59"/>
-          <path d="M256 13v74" transform="rotate(180 256 256)" stroke="#ab94ee" opacity="0.54"/>
-          <path d="M256 13v74" transform="rotate(202.5 256 256)" stroke="#ab94ee" opacity="0.48"/>
-          <path d="M256 13v74" transform="rotate(225 256 256)" stroke="#ab94ee" opacity="0.42"/>
-          <path d="M256 13v74" transform="rotate(247.5 256 256)" stroke="#ab94ee" opacity="0.36"/>
-          <path d="M256 13v74" transform="rotate(270 256 256)" stroke="#ab94ee" opacity="0.30"/>
-          <path d="M256 13v74" transform="rotate(292.5 256 256)" stroke="#ab94ee" opacity="0.25"/>
-          <path d="M256 13v74" transform="rotate(315 256 256)" stroke="#ab94ee" opacity="0.19"/>
+          <path d="M256 13v74" transform="rotate(0 256 256)" stroke="#1f3c66"/>
+          <path d="M256 13v74" transform="rotate(22.5 256 256)" stroke="#2a4e7a"/>
+          <path d="M256 13v74" transform="rotate(45 256 256)" stroke="#365f8e"/>
+          <path d="M256 13v74" transform="rotate(67.5 256 256)" stroke="#4171a2"/>
+          <path d="M256 13v74" transform="rotate(90 256 256)" stroke="#4d82b6"/>
+          <path d="M256 13v74" transform="rotate(112.5 256 256)" stroke="#5894ca"/>
+          <path d="M256 13v74" transform="rotate(135 256 256)" stroke="#64a5de"/>
+          <path d="M256 13v74" transform="rotate(157.5 256 256)" stroke="#6fb7f2"/>
+          <path d="M256 13v74" transform="rotate(180 256 256)" stroke="#7bbaed"/>
+          <path d="M256 13v74" transform="rotate(202.5 256 256)" stroke="#87bce9"/>
+          <path d="M256 13v74" transform="rotate(225 256 256)" stroke="#93bfe4"/>
+          <path d="M256 13v74" transform="rotate(247.5 256 256)" stroke="#9fc1e0"/>
+          <path d="M256 13v74" transform="rotate(270 256 256)" stroke="#abc4db"/>
+          <path d="M256 13v74" transform="rotate(292.5 256 256)" stroke="#b7c6d7"/>
+          <path d="M256 13v74" transform="rotate(315 256 256)" stroke="#c3c9d2"/>
         </g>
       </svg>
+      </div>
       <div id="judul"></div>
       <div id="hitung"></div>
       <div class="redup">Mohon ditunggu... <span id="lama"></span></div>
     </div>
   </div>
   <div id="notif" role="status" aria-live="polite" onclick="this.hidden = true" hidden></div>
-  <script src="./app.js?v=b0.048"></script>
+  <script src="./app.js?v=b0.049"></script>
 </body>
 </html>
