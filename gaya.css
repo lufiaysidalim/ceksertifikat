@@ -96,7 +96,15 @@ tr.sembunyi td:nth-child(3) { filter: grayscale(1); }
 /* HP: judul kotak satu baris, supaya tidak menutupi tombol yang menempel */
 @media (max-width: 720px) { details > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 /* notifikasi kecil yang hilang sendiri */
-#notif { position: fixed; z-index: 20; max-width: min(92vw, 380px); padding: 9px 14px; border-radius: 10px;
-  font-size: 14px; background: #1f6b3a; color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.3); cursor: pointer; }
+#notif { position: fixed; z-index: 20; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: max-content; max-width: min(92vw, 420px); padding: 14px 20px; border-radius: 12px; text-align: center;
+  font-size: 15px; background: #1f6b3a; color: #fff; box-shadow: 0 8px 30px rgba(0,0,0,.35); cursor: pointer; }
 #notif.salah { background: #b3261e; }
 #notif[hidden] { display: none; }
+/* kotak konfirmasi: <dialog> modal otomatis berada di tengah layar */
+dialog#tanya { border: 0; border-radius: 14px; padding: 20px 24px; width: min(92vw, 420px); font: inherit;
+  box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+dialog#tanya::backdrop { background: rgba(80,80,80,.55); }
+dialog#tanya p { margin: 0 0 8px; white-space: pre-line; }
+dialog#tanya .jawab { display: flex; justify-content: flex-end; gap: 8px; }
+dialog#tanya button.tombol { margin: 10px 0 0; min-width: 84px; }

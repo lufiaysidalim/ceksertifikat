@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.042";
+const VERSI = "b0.044";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -87,15 +87,8 @@ function tabelPeriksa(baris, temuan = []) {
 }
 const jumlah = (t) => `❌ ${t.filter((x) => x.status === "BEDA").length}  ⚠️ ${t.filter((x) => x.status === "CEK").length}`;
 
-// ---------------------------------------------------------------- notifikasi kecil di dekat tombol yang dipakai
-let titik = null, jamNotif = null;
-addEventListener("pointerdown", (e) => { titik = { x: e.clientX, y: e.clientY }; }, true);
-addEventListener("keydown", (e) => {
-  if (e.key !== "Enter") return;
-  const r = e.target.getBoundingClientRect();
-  titik = { x: r.left + r.width / 2, y: r.bottom };
-}, true);
-
+// ---------------------------------------------------------------- pop-up pesan dan konfirmasi, di tengah layar
+let jamNotif = null;
 // tidak menggeser halaman; hilang sendiri (pesan panjang lebih lama), bisa juga diklik agar hilang
 function notif(teks, jenis = "baik") {
   const n = $("#notif");
@@ -103,13 +96,23 @@ function notif(teks, jenis = "baik") {
   n.className = jenis;
   n.textContent = teks;
   n.hidden = false;
-  const { width, height } = n.getBoundingClientRect();
-  const t = titik || { x: innerWidth / 2, y: innerHeight - 80 };
-  const bawah = t.y + 22 + height < innerHeight;
-  n.style.left = `${Math.max(8, Math.min(t.x - width / 2, innerWidth - width - 8))}px`;
-  n.style.top = `${Math.max(8, Math.min(bawah ? t.y + 22 : t.y - height - 22, innerHeight - height - 8))}px`;
   jamNotif = setTimeout(() => { n.hidden = true; },
     Math.min(12000, (jenis === "salah" ? 4000 : 2500) + teks.length * 40));
+}
+// pengganti confirm() bawaan browser, yang muncul di atas dengan tulisan alamat situs
+function konfirmasi(teks) {
+  return new Promise((jawab) => {
+    const selesaikan = (ya) => { d.close(); d.remove(); jawab(ya); };
+    const batal = el("button", { type: "button", class: "tombol", onclick: () => selesaikan(false) }, "Batal");
+    const d = el("dialog", { id: "tanya", "aria-label": "Konfirmasi" }, el("p", {}, teks),
+      el("div", { class: "jawab" }, batal,
+        el("button", { type: "button", class: "tombol utama", onclick: () => selesaikan(true) }, "Ya")));
+    d.addEventListener("cancel", (e) => { e.preventDefault(); selesaikan(false); }); // tombol Esc
+    $("#notif").hidden = true;
+    document.body.append(d);
+    d.showModal();
+    batal.focus(); // tombol Enter yang tidak sengaja tidak menghapus apa pun
+  });
 }
 // hasil suatu perubahan; gagal = nama PDF yang tidak bisa ditulis
 const selesai = (teks, gagal = []) => notif(gagal.length ? `${teks} Tetapi PDF belum diperbarui: ${gagal.join(", ")}` : teks,
@@ -145,6 +148,17 @@ async function dengan(judul, kerja) {
   const tunggu = setTimeout(() => bukaLapis(judul), 500);
   try { return await kerja(); } finally { clearTimeout(tunggu); tutupLapis(); }
 }
+// pekerjaan besar (menyusun file): jendela langsung muncul dan bertahan sampai file siap
+async function sedangDiproses(rincian, kerja) {
+  const mulai = Date.now();
+  $("#notif").hidden = true; // pesan lama tidak menumpuk di atas jendela
+  bukaLapis("Sedang diproses", rincian);
+  try {
+    const hasil = await kerja();
+    await new Promise((ok) => setTimeout(ok, 800 - (Date.now() - mulai))); // agar tidak hanya berkedip
+    return hasil;
+  } finally { tutupLapis(); }
+}
 addEventListener("beforeunload", (e) => { if (sibuk) e.preventDefault(); });
 
 const JUDUL = { "kartu order": "Membaca Kartu Order", cerapan: "Membaca Cerapan", sertifikat: "Membaca Sertifikat",
@@ -166,10 +180,10 @@ function simpanBerkas({ nama, data }) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-  notif(`${nama} diunduh.`);
+  notif(`Selesai. ${nama} diunduh.`);
 }
 const unduh = (teks, op, argumen) => tombol(teks, async () =>
-  simpanBerkas(await dengan("Menyiapkan file", () => panggil(op, argumen))));
+  simpanBerkas(await sedangDiproses(`Menyiapkan file: ${teks.replace(/^Unduh /, "").replace("Cadangkan data", "cadangan data")}`, () => panggil(op, argumen))));
 
 // ---------------------------------------------------------------- temuan: sembunyikan, hapus, kembalikan
 async function terapkanAksi(temuan, aksi) {
@@ -235,7 +249,7 @@ function tabelTemuan(isi, tombolnya, bisaUbah = false, atas = null) {
   const deret = tombolnya.map(([teks, kena, aksi, tanya]) => {
     const b = tombol(teks, async () => {
       const daftar = kena(dipilih());
-      if (!daftar.length || (tanya && !confirm(tanya(daftar.length)))) return;
+      if (!daftar.length || (tanya && !await konfirmasi(tanya(daftar.length)))) return;
       await terapkanAksi(daftar, aksi);
     });
     b.perbarui = () => { b.disabled = !kena(dipilih()).length; };
@@ -258,7 +272,7 @@ function tabelTemuan(isi, tombolnya, bisaUbah = false, atas = null) {
 }
 
 async function keAwal(order, n) {
-  if (!confirm(`Kembalikan ${order ? `order ${order}` : "SEMUA order"} ke pemeriksaan awal?\n\n` +
+  if (!await konfirmasi(`Kembalikan ${order ? `order ${order}` : "SEMUA order"} ke pemeriksaan awal?\n\n` +
     `${n} temuan yang diubah manual (disembunyikan, dihapus termasuk hapus permanen, atau catatannya diganti) ` +
     "akan kembali seperti hasil pemeriksaan semula. Masih bisa dibatalkan dengan tombol Kembali sebelumnya.")) return false;
   const gagal = await dengan("Mengembalikan ke awal", () => panggil("kembalikan_awal", { order }));
@@ -454,7 +468,7 @@ const HALAMAN = {
     const semua = (await panggil("daftar_riwayat", { urut: urut() })).filter((r) => r.order.includes(pilihan.cari));
     const ganda = await panggil("order_ganda");
     const gabung = tombol("Gabung order sama", async () => {
-      if (!confirm(`Gabungkan evaluasi order ${ganda.join(", ")}?\n\nSub order yang diperiksa lebih dari sekali hanya memakai hasil terbaru. ` +
+      if (!await konfirmasi(`Gabungkan evaluasi order ${ganda.join(", ")}?\n\nSub order yang diperiksa lebih dari sekali hanya memakai hasil terbaru. ` +
         "Versi lamanya dihapus dan tidak bisa dikembalikan.")) return;
       await dengan("Menggabungkan laporan", () => panggil("gabung"));
       hasilKode = null;
@@ -467,7 +481,7 @@ const HALAMAN = {
       kendali(true), semua.length ? null : pesan("Belum ada evaluasi."),
       (await Promise.all(semua.map(async (r) => el("div", { class: "baris-riwayat" },
         await kotakRiwayat(r, tombol("Hapus", async () => {
-          if (!confirm(`Hapus evaluasi ${r.order} (${r.waktu}, ${r.sub.length} alat)?\n\n` +
+          if (!await konfirmasi(`Hapus evaluasi ${r.order} (${r.waktu}, ${r.sub.length} alat)?\n\n` +
             "Datanya juga hilang dari Daftar Order dan Laporan Bulanan. Tidak bisa dikembalikan.")) return;
           await dengan("Menghapus", () => panggil("hapus_evaluasi", { kode: r.kode }));
           if (r.kode === hasilKode) hasilKode = null;
@@ -541,11 +555,11 @@ const HALAMAN = {
       const belum = Object.entries(masukan).filter(([k]) => !nilai[k]);
       if (belum.length) { belum[0][1].focus(); throw new Error("Semua isian wajib diisi."); }
       if (nilai.tgl_ketua < nilai.tgl_periksa &&
-        !confirm("Tanggal Ketua Tim lebih awal daripada tanggal pemeriksaan. Tetap cetak?")) return;
+        !await konfirmasi("Tanggal Ketua Tim lebih awal daripada tanggal pemeriksaan. Tetap cetak?")) return;
       const { tgl_order, pemilik, alamat, ...petugas } = nilai;
       petugas.kosong_7f = kosong7f.checked;
       try { localStorage.setItem("kuhpv", JSON.stringify(petugas)); } catch { /* tidak disimpan */ }
-      simpanBerkas(await dengan("Menyusun form KUHPV", () => panggil("cetak_kuhpv",
+      simpanBerkas(await sedangDiproses(`Menyusun form KUHPV, ${d.halaman.length} halaman`, () => panggil("cetak_kuhpv",
         { order: pilihan.order, kepala: { tgl_order, pemilik, alamat }, isian: petugas })));
     }, { class: "tombol utama" });
     return [judul,
@@ -595,11 +609,11 @@ const HALAMAN = {
       el("div", {}, tombol("Pulihkan data", async () => {
         const file = berkasCadangan.files[0];
         if (!file) throw new Error("Pilih dulu file cadangannya.");
-        if (!confirm(ganti.checked
+        if (!await konfirmasi(ganti.checked
           ? `Ganti SELURUH data di browser ini dengan isi ${file.name}?\n\nData yang tidak ada di cadangan akan hilang.`
           : `Gabungkan isi ${file.name} dengan data di browser ini?\n\nUntuk temuan yang sama, ubahan di cadangan yang dipakai.`)) return;
         const jalur = "/tmp/unggah/cadangan.json";
-        const n = await dengan("Memulihkan data", () =>
+        const n = await sedangDiproses("Memulihkan data cadangan", () =>
           panggil("pulihkan", { jalur, ganti: ganti.checked }, [[jalur, file]]));
         hasilKode = null;
         await buka(halamanKini, true);
@@ -611,7 +625,7 @@ const HALAMAN = {
       el("h3", {}, "Hapus riwayat"),
       lama,
       el("div", {}, tombol("Hapus", async () => {
-        if (!confirm(`Hapus riwayat: ${lama.selectedOptions[0].text}? Tidak bisa dikembalikan.`)) return;
+        if (!await konfirmasi(`Hapus riwayat: ${lama.selectedOptions[0].text}? Tidak bisa dikembalikan.`)) return;
         const n = await dengan("Menghapus", () => panggil("hapus_lama", { hari: Number(lama.value) }));
         hasilKode = null;
         await buka(halamanKini, true);

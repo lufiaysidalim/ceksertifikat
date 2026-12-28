@@ -63,3 +63,5 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.040: notifikasi berupa pop-up kecil di dekat tombol; halaman tidak lagi melompat ke atas.
 - v b0.041: tombol kembali sebelumnya/setelahnya; susunan dan nama tombol temuan dirapikan.
 - v b0.042: lebih cepat; PDF dibuat saat diunduh, ubah catatan tidak menggambar ulang halaman.
+- v b0.043: jendela "Sedang diproses" saat menyusun file sampai siap diunduh.
+- v b0.044: konfirmasi dan pesan berupa pop-up di tengah layar, tanpa tulisan alamat situs.
