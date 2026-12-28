@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.046";
+const VERSI = "b0.047";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -17,12 +17,12 @@ function panggil(op, argumen, berkas) {
 
 worker.onmessage = async ({ data }) => {
   const status = $("#status");
-  if (data.kabar) status.textContent = data.kabar + "... (pertama kali bisa beberapa menit)";
-  else if (data.gagal) { status.className = "pesan salah"; status.textContent = `Gagal memuat (v ${VERSI}): ${data.gagal}`; }
+  if (data.kabar) return;  // selama memuat, cukup jendela "Mempersiapkan sistem"
+  else if (data.gagal) { tutupMemuat(); status.hidden = false; status.className = "pesan salah"; status.textContent = `Gagal memuat (v ${VERSI}): ${data.gagal}`; }
   else if (data.siap) {
     info = await panggil("info");
     siap = true;
-    status.hidden = true;
+    tutupMemuat();
     if (info.versi !== `v ${VERSI}`) {  // sebagian file di GitHub masih versi lama
       status.hidden = false;
       status.className = "pesan salah";
@@ -37,7 +37,7 @@ worker.onmessage = async ({ data }) => {
   }
 };
 worker.onerror = (e) => {
-  tutupLapis();
+  tutupMemuat();
   $("#status").hidden = false;
   $("#status").className = "pesan salah";
   $("#status").textContent = `Mesin pemeriksa berhenti (v ${VERSI}): ${e.message || "muat ulang halaman"}`;
@@ -160,6 +160,18 @@ async function sedangDiproses(rincian, kerja) {
   } finally { tutupLapis(); }
 }
 addEventListener("beforeunload", (e) => { if (sibuk) e.preventDefault(); });
+
+// selama mesin pemeriksa dimuat: jendela di tengah, bukan pita di atas halaman
+let jamMemuat = null;
+function bukaMemuat() {
+  bukaLapis("Mempersiapkan sistem");
+  sibuk = false; // halaman boleh dimuat ulang tanpa ditanya
+  jamMemuat = setTimeout(() => { $("#hitung").textContent = "Pertama kali bisa beberapa menit."; }, 15000);
+}
+function tutupMemuat() {
+  clearTimeout(jamMemuat);
+  tutupLapis();
+}
 
 const JUDUL = { "kartu order": "Membaca Kartu Order", cerapan: "Membaca Cerapan", sertifikat: "Membaca Sertifikat",
   "surat keterangan": "Membaca Surat Keterangan", pemeriksaan: "Memeriksa Data", laporan: "Menyusun Laporan" };
@@ -716,6 +728,7 @@ async function buka(nama, tetapTerbuka = false) {
 
 $("#menu").append(...Object.keys(HALAMAN).map((n) => el("button", { type: "button", onclick: () => buka(n) }, n)));
 buka("Evaluasi Baru");
+bukaMemuat();
 
 // menutup kotak dari judul yang menempel di atas: kembali ke posisi kotak itu
 document.addEventListener("toggle", (e) => {

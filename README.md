@@ -67,3 +67,4 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.044: konfirmasi dan pesan berupa pop-up di tengah layar, tanpa tulisan alamat situs.
 - v b0.045: menu tetap di tempat saat digulir (kiri; di HP di atas).
 - v b0.046: di PC, file bisa ditarik dan ditaruh ke kotak unggah.
+- v b0.047: jendela "Mempersiapkan sistem" saat memuat; tombol Choose File tidak terpotong.
