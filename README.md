@@ -57,3 +57,6 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.034: tahun "berlaku sampai" mengikuti tahun nomor order, bukan tahun pengujian.
 - v b0.035: tombol ragu-ragu berganti "Kembalikan semua ragu-ragu"; Riwayat Evaluasi tampil seperti Evaluasi dengan tombol Detail.
 - v b0.036: kotak Riwayat selebar kotak lain, tombol Hapus di dalam kotak.
+- v b0.037: catatan temuan bisa diubah (berlaku di semua menu, laporan, dan KUHPV).
+- v b0.038: cadangkan/pulihkan data; kembalikan ke pemeriksaan awal (per order atau semua).
+- v b0.039: pilihan "terapkan juga ke temuan lain yang sama" dihapus.

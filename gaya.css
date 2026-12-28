@@ -54,6 +54,12 @@ summary { cursor: pointer; font-weight: 600; }
 .baris-riwayat > details > summary { padding-right: 84px; }
 .baris-riwayat button.tombol.hapus { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0;
   padding: 3px 14px; font-weight: 400; color: #b3261e; border-color: #b3261e; }
+/* catatan yang bisa diubah */
+button.tombol.mini { font-size: 12px; padding: 1px 8px; margin: 4px 6px 0 0; font-weight: 400; }
+.diubah { margin-left: 6px; font-size: 11px; font-style: italic; color: #24466e; cursor: help; }
+.isi-catatan { margin-right: 8px; }
+.isi-catatan ~ button.tombol.mini { margin-top: 0; }
+td textarea { width: 100%; min-width: 180px; font-size: 13px; padding: 6px 8px; resize: vertical; }
 /* judul (segitiga buka/tutup) tetap terlihat saat isinya digulir */
 details > summary { position: sticky; top: 0; z-index: 3; background: #fff; padding: 6px 0; }
 details details > summary { top: 34px; z-index: 2; }

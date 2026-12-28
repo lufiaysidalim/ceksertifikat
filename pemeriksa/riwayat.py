@@ -29,11 +29,107 @@ def tindakan():
         return {}
 
 
-def _tulis_tindakan(isi):
+def _tulis_json(berkas, isi):
+    """Tulis lewat berkas sementara agar tidak rusak bila terputus."""
     FOLDER.mkdir(exist_ok=True)
-    sementara = _berkas_tindakan().with_suffix(".tmp")
+    sementara = berkas.with_suffix(".tmp")
     sementara.write_text(json.dumps(isi, ensure_ascii=False, indent=1), encoding="utf-8")
-    sementara.replace(_berkas_tindakan())
+    sementara.replace(berkas)
+
+
+def _tulis_tindakan(isi):
+    _tulis_json(_berkas_tindakan(), isi)
+
+
+def _berkas_catatan():
+    return FOLDER / "catatan.json"
+
+
+def catatan_ubahan():
+    """{kunci temuan: {"teks": catatan pengganti, ...}}"""
+    try:
+        return json.loads(_berkas_catatan().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def ubah_catatan(daftar_temuan, teks):
+    """Ganti narasi catatan temuan. teks kosong = kembali ke catatan asli."""
+    isi = catatan_ubahan()
+    teks = str(teks or "").strip()
+    for t in daftar_temuan:
+        if not teks or teks == str(t.get("asli", t["catatan"])).strip():
+            isi.pop(t["kunci"], None)
+        else:
+            isi[t["kunci"]] = {"teks": teks, "order": t["order"], "sub": t["sub"],
+                               "waktu": datetime.now().isoformat(timespec="seconds")}
+    _tulis_json(_berkas_catatan(), isi)
+    return perbarui_pdf({t["order"] for t in daftar_temuan})
+
+
+def _dengan_catatan(b, kunci, ubahan):
+    """Baris/temuan dengan catatan pengganti; catatan bawaan disimpan di "asli"."""
+    if kunci not in ubahan:
+        return b
+    return dict(b, catatan=ubahan[kunci]["teks"], asli=b["catatan"])
+
+
+# ---------------------------------------------------------------- kembali ke pemeriksaan awal
+def jumlah_ubahan(order=None):
+    """Banyaknya temuan yang diubah manual (disembunyikan, dihapus, atau catatannya diganti)."""
+    return len({k for isi in (tindakan(), catatan_ubahan()) for k, v in isi.items()
+                if order is None or v.get("order") == order})
+
+
+def kembalikan_awal(order=None):
+    """Buang semua ubahan manual satu order (None = semua order). Hasil pemeriksaan asli tidak pernah diubah."""
+    orders = set()
+    for baca, berkas in ((tindakan, _berkas_tindakan()), (catatan_ubahan, _berkas_catatan())):
+        isi = baca()
+        sisa = {k: v for k, v in isi.items() if order is not None and v.get("order") != order}
+        if len(sisa) != len(isi):
+            orders |= {v.get("order") for k, v in isi.items() if k not in sisa}
+            _tulis_json(berkas, sisa)
+    return perbarui_pdf(orders) if orders else []
+
+
+# ---------------------------------------------------------------- cadangkan dan pulihkan
+PENANDA = "pemeriksa-sertifikat"
+
+
+def cadangan():
+    """Semua riwayat, temuan tersembunyi/terhapus, dan catatan, sebagai satu teks JSON."""
+    evaluasi = {r["kode"]: {k: v for k, v in r.items() if k != "kode"} for r in daftar()}
+    return json.dumps({"aplikasi": PENANDA, "dibuat": datetime.now().isoformat(timespec="seconds"),
+                       "evaluasi": evaluasi, "tindakan": tindakan(), "catatan": catatan_ubahan()},
+                      ensure_ascii=False)
+
+
+def pulihkan(teks, ganti=False):
+    """ganti=False: digabung dengan data yang ada (tidak ada yang hilang).
+    ganti=True: data sekarang dibuang, diganti isi cadangan. Mengembalikan jumlah evaluasi di cadangan."""
+    # seluruh berkas diperiksa dulu, baru menulis
+    try:
+        isi = json.loads(teks)
+        assert isi["aplikasi"] == PENANDA
+        evaluasi, aksi, ubahan = isi["evaluasi"], isi["tindakan"], isi["catatan"]
+        for kode, r in evaluasi.items():
+            assert re.fullmatch(r"[0-9A-Za-z.-]+_[0-9A-Za-z._-]+", kode)
+            assert isinstance(r["data"], dict) and r["order"] and datetime.fromisoformat(r["waktu"])
+        assert all(isinstance(v, dict) for v in [*aksi.values(), *ubahan.values()])
+    except (ValueError, KeyError, TypeError, AttributeError, AssertionError):
+        raise ValueError("Ini bukan file cadangan Pemeriksa Sertifikat, atau filenya rusak. "
+                         "Data yang ada tidak diubah.") from None
+    FOLDER.mkdir(exist_ok=True)
+    if ganti:
+        for r in daftar():
+            hapus(r["kode"], perbarui=False)
+    for kode, r in evaluasi.items():
+        _tulis_json(FOLDER / f"{kode}.json", r)
+    _tulis_tindakan(aksi if ganti else {**tindakan(), **aksi})
+    _tulis_json(_berkas_catatan(), ubahan if ganti else {**catatan_ubahan(), **ubahan})
+    perbarui_pdf()
+    return len(evaluasi)
 
 
 def kunci_temuan(order, sub, b):
@@ -58,19 +154,27 @@ def atur(daftar_temuan, aksi):
 
 
 def terapkan(order, data):
-    """Salinan data; temuan yang disembunyikan/dihapus berstatus MANUAL."""
-    t = tindakan()
-    return {sub: [dict(b, status="MANUAL", catatan="Sudah dicek manual.")
-                  if b["status"] in TEMUAN and kunci_temuan(order, sub, b) in t else b for b in baris]
-            for sub, baris in data.items()}
+    """Salinan data; temuan yang disembunyikan/dihapus berstatus MANUAL, catatan yang diubah diganti."""
+    t, ubahan = tindakan(), catatan_ubahan()
+
+    def satu(sub, b):
+        if b["status"] not in TEMUAN:
+            return b
+        kunci = kunci_temuan(order, sub, b)
+        if kunci in t:
+            return dict(b, status="MANUAL", catatan="Sudah dicek manual.")
+        return _dengan_catatan(b, kunci, ubahan)
+    return {sub: [satu(sub, b) for b in baris] for sub, baris in data.items()}
 
 
 def _temuan_mentah(order, data):
+    ubahan = catatan_ubahan()
     for sub, baris in data.items():
         for b in baris:
             if b["status"] in TEMUAN:
-                yield {"order": order, "sub": sub, "no": b["no"], "poin": b["poin"], "status": b["status"],
-                       "catatan": b["catatan"], "kunci": kunci_temuan(order, sub, b)}
+                kunci = kunci_temuan(order, sub, b)
+                yield _dengan_catatan({"order": order, "sub": sub, "no": b["no"], "poin": b["poin"],
+                                       "status": b["status"], "catatan": b["catatan"], "kunci": kunci}, kunci, ubahan)
 
 
 def temuan(order, data):

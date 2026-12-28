@@ -80,7 +80,7 @@ async function siapkan() {
 const siap = siapkan().then(() => postMessage({ siap: true }),
   (e) => { postMessage({ gagal: String(e.message || e) }); throw e; });
 
-const UBAH = new Set(["maju", "gabung", "atur", "hapus_evaluasi", "hapus_lama", "perbarui_pdf"]);
+const UBAH = new Set(["maju", "gabung", "atur", "ubah_catatan", "kembalikan_awal", "pulihkan", "hapus_evaluasi", "hapus_lama", "perbarui_pdf"]);
 
 onmessage = async ({ data: { id, op, argumen, berkas } }) => {
   try {

@@ -214,5 +214,5 @@ def siapkan(baris):
                                    s_u=r["s_u"] if status.get(utama + 1) in TEMUAN else "") for r in b["tabel"]]
                 b["sisi_cp"], b["sisi_ks"] = susunan(b["tabel"], "cp"), susunan(b["tabel"], "ks")
         elif b["status"] in TEMUAN:
-            b["sorot"] = {k: potong(str(b[k]), r) for k, r in _rentang(b).items() if r}
+            b["sorot"] = {k: potong(str(b[k]), r) for k, r in _rentang(dict(b, catatan=b.get("asli", b["catatan"]))).items() if r}
     return hasil

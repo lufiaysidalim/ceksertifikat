@@ -91,12 +91,15 @@ def _cari_evaluasi(kode):
 
 def _temuan(order, data):
     return {"tampil": riwayat.temuan(order, data), "sembunyi": riwayat.tersembunyi(order, data),
-            "hapus": riwayat.terhapus(order, data)}
+            "hapus": riwayat.terhapus(order, data), "ubahan": riwayat.jumlah_ubahan(order)}
 
 
 def evaluasi(kode):
     r = _cari_evaluasi(kode)
     data = riwayat.terapkan(r["order"], r["data"])
+    # baris temuan diberi kunci agar catatannya bisa diubah dari tabel rinci
+    data = {sub: [dict(b, kunci=riwayat.kunci_temuan(r["order"], sub, asli)) if b["status"] in riwayat.TEMUAN else b
+                  for asli, b in zip(r["data"][sub], baris)] for sub, baris in data.items()}
     return {"order": r["order"], "waktu": waktu_lengkap(r["waktu"]), "masalah": r.get("masalah", []),
             "sub": [{"sub": s, "jumlah": hitung(b), "baris": siapkan(b)} for s, b in data.items()],
             **_temuan(r["order"], r["data"])}
@@ -116,8 +119,9 @@ def _per_order(orders, urut):
         kumpul = {"tampil": [], "sembunyi": [], "hapus": []}
         for sub, (baris, _) in sorted(subs.items()):
             for k, v in _temuan(order, {sub: baris}).items():
-                kumpul[k] += v
-        hasil.append({"order": order, "alat": len(subs),
+                if k in kumpul:
+                    kumpul[k] += v
+        hasil.append({"order": order, "alat": len(subs), "ubahan": riwayat.jumlah_ubahan(order),
                       "waktu": waktu_lengkap(max(w for _, w in subs.values())), **kumpul})
     return hasil
 
@@ -147,6 +151,25 @@ def gabung():
 
 def atur(temuan, aksi):
     return riwayat.atur(temuan, aksi)
+
+
+def ubah_catatan(temuan, teks):
+    return riwayat.ubah_catatan(temuan, teks)
+
+
+def kembalikan_awal(order=None):
+    return riwayat.kembalikan_awal(order)
+
+
+def cadangkan():
+    return _tulis(f"cadangan-pemeriksa-{datetime.now():%Y-%m-%d}.json", riwayat.cadangan().encode("utf-8"))
+
+
+def pulihkan(jalur, ganti):
+    try:
+        return riwayat.pulihkan(Path(jalur).read_text(encoding="utf-8-sig"), ganti)
+    finally:
+        shutil.rmtree(UNGGAH, ignore_errors=True)
 
 
 def hapus_evaluasi(kode):
@@ -219,7 +242,7 @@ def csv_temuan(jenis, kunci=""):
 # ---------------------------------------------------------------- pengaturan
 def info():
     berkas = [f for f in riwayat.FOLDER.glob("*") if f.is_file()]
-    return {"versi": VERSI, "urutan": riwayat.URUTAN, "poin": aturan.NAMA_POIN, "evaluasi": len(riwayat.daftar()),
+    return {"versi": VERSI, "urutan": riwayat.URUTAN, "poin": aturan.NAMA_POIN, "evaluasi": len(riwayat.daftar()), "ubahan": riwayat.jumlah_ubahan(),
             "ukuran_mb": round(sum(f.stat().st_size for f in berkas) / 1e6, 2),
             "pdf": sorted(f.name for f in berkas if f.suffix == ".pdf")}
 
@@ -233,5 +256,5 @@ def perbarui_pdf():
 
 
 OPERASI = {f.__name__: f for f in (
-    mulai, maju, evaluasi, order_ganda, gabung, daftar_riwayat, daftar_order, bulanan, atur, hapus_evaluasi, hapus_lama, pdf,
+    mulai, maju, evaluasi, order_ganda, gabung, daftar_riwayat, daftar_order, bulanan, atur, ubah_catatan, kembalikan_awal, cadangkan, pulihkan, hapus_evaluasi, hapus_lama, pdf,
     csv_temuan, info, baca_alat, perbarui_pdf, data_kuhpv, cetak_kuhpv)}
