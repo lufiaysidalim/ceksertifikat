@@ -1,7 +1,11 @@
 * { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.45 system-ui, "Segoe UI", sans-serif; color: #222; background: #fff; }
 #bingkai { display: flex; min-height: 100vh; }
-nav { width: 230px; flex: none; background: #f3f5f8; padding: 18px 10px; }
+/* menu tetap di tempat saat halaman digulir: di kiri (layar lebar) atau di atas (HP) */
+:root { --atas: 0px; }  /* tinggi menu yang menempel di atas */
+nav { width: 230px; flex: none; background: #f3f5f8; padding: 18px 10px;
+  position: sticky; top: 0; align-self: flex-start; height: 100vh; height: 100dvh; overflow-y: auto; }
+details, #kesimpulan { scroll-margin-top: var(--atas); }
 nav button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 12px;
   border-radius: 8px; font: inherit; cursor: pointer; }
 nav button.aktif { background: #24466e; color: #fff; }
@@ -44,7 +48,9 @@ summary { cursor: pointer; font-weight: 600; }
   80% { transform: translate(4px,58px); } 100% { transform: translate(0,0); } }
 @media (max-width: 720px) {
   #bingkai { display: block; }
-  nav { width: auto; display: flex; overflow-x: auto; padding: 8px; gap: 4px; }
+  :root { --atas: 56px; }
+  nav { width: auto; height: var(--atas); display: flex; overflow-x: auto; overflow-y: hidden; padding: 8px; gap: 4px;
+    z-index: 5; }
   nav button { width: auto; white-space: nowrap; }
   main { padding: 12px 14px 50px; }
 }
@@ -67,8 +73,8 @@ button.tombol.mini { font-size: 12px; padding: 1px 8px; margin: 4px 6px 0 0; fon
 .isi-catatan ~ button.tombol.mini { margin-top: 0; }
 td textarea { width: 100%; min-width: 180px; font-size: 13px; padding: 6px 8px; resize: vertical; }
 /* judul (segitiga buka/tutup) tetap terlihat saat isinya digulir */
-details > summary { position: sticky; top: 0; z-index: 3; background: #fff; padding: 6px 0; }
-details details > summary { top: 34px; z-index: 2; }
+details > summary { position: sticky; top: var(--atas); z-index: 3; background: #fff; padding: 6px 0; }
+details details > summary { top: calc(var(--atas) + 34px); z-index: 2; }
 /* stabilo dan tabel hasil pengujian */
 mark.CEK { background: #ffe45c; color: inherit; } mark.BEDA { background: #ff9d96; color: inherit; }
 td.catatan { white-space: pre-line; }
@@ -81,15 +87,15 @@ table.periksa table.uji td { background: #fff; }
 h3 { margin: 18px 0 0; font-size: 16px; }
 label.pilih input { width: auto; }
 /* temuan: tombol menempel di bawah judul kotak selama tabelnya digulir */
-.alat-temuan { position: sticky; top: 33px; z-index: 1; background: #fff; padding: 0 0 8px; display: flex;
+.alat-temuan { position: sticky; top: calc(var(--atas) + 33px); z-index: 1; background: #fff; padding: 0 0 8px; display: flex;
   flex-wrap: wrap; align-items: center; column-gap: 8px; border-bottom: 1px solid #d5dae2; }
 .alat-temuan button.tombol { margin: 8px 0 0; }
 .alat-temuan .redup { margin-top: 8px; }
-.terhapus .alat-temuan { top: 67px; }
+.terhapus .alat-temuan { top: calc(var(--atas) + 67px); }
 /* di Riwayat ada satu kotak pembungkus lagi, jadi judul dan tombol di dalamnya turun satu baris */
-.baris-riwayat .alat-temuan { top: 67px; }
-.baris-riwayat .terhapus > summary { top: 67px; }
-.baris-riwayat .terhapus .alat-temuan { top: 101px; }
+.baris-riwayat .alat-temuan { top: calc(var(--atas) + 67px); }
+.baris-riwayat .terhapus > summary { top: calc(var(--atas) + 67px); }
+.baris-riwayat .terhapus .alat-temuan { top: calc(var(--atas) + 101px); }
 tr.sembunyi td, table.periksa tr.MANUAL td { background: #e6e8eb; color: #6b7280; }
 tr.sembunyi td:nth-child(3) { filter: grayscale(1); }
 @media (max-width: 720px) { .alat-temuan button.tombol { font-size: 12px; padding: 5px 8px; } }

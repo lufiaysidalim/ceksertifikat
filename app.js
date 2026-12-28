@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.044";
+const VERSI = "b0.045";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -672,5 +672,6 @@ buka("Evaluasi Baru");
 
 // menutup kotak dari judul yang menempel di atas: kembali ke posisi kotak itu
 document.addEventListener("toggle", (e) => {
-  if (!e.target.open && e.target.getBoundingClientRect().top < 0) e.target.scrollIntoView();
+  const atas = parseFloat(getComputedStyle(e.target).scrollMarginTop) || 0;
+  if (!e.target.open && e.target.getBoundingClientRect().top < atas) e.target.scrollIntoView();
 }, true);
