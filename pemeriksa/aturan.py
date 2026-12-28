@@ -178,6 +178,22 @@ def _cek_jenis(b, alat, model):
         b["catatan"] = f'{b["catatan"]} {catatan}'.strip()
 
 
+def _tahun_order(sub):
+    """'26.156-25.01' atau 'V26.156-25.01' -> 2026."""
+    m = re.match(r"V?(\d\d)\.", sub)
+    return 2000 + int(m[1]) if m else None
+
+
+def _pada_tahun(d, tahun):
+    """Tanggal dan bulan yang sama pada tahun lain (29 Februari menjadi 28)."""
+    if not (d and tahun):
+        return d
+    try:
+        return d.replace(year=tahun)
+    except ValueError:
+        return d.replace(year=tahun, day=28)
+
+
 def periksa_cerapan(sub, ko, c):
     """Sub order yang hanya punya surat keterangan: paraf, urutan tanggal, dan versi cerapan."""
     if not c or not c.get("jenis"):
@@ -327,6 +343,8 @@ def periksa(sub, ko, cp, ks):
     dari_cp(16, penyelia)
 
     tgl = tanggal(ks["tanggal"])
+    # acuan tahun = nomor order (26.xxx = 2026), walau tanggal pengujian salah ketik tahunnya
+    tgl_acuan = _pada_tahun(tgl, _tahun_order(sub))
 
     def tanggal_uji():
         # cerapan boleh menulis hari/bulan atau bulan/hari
@@ -363,16 +381,13 @@ def periksa(sub, ko, cp, ks):
     tahun = masa_berlaku(_nama(ks["nama"]), kelas)
     if tahun is None:
         tambah(_baris(21, CEK, ks=ks["berlaku"], catatan="Alat/kelas ini belum ada di menu Daftar Alat."))
-    elif tahun == 0 or not tgl:
+    elif tahun == 0 or not tgl_acuan:
         tambah(_baris(21, OK if tahun == 0 and not ks["berlaku"] else CEK, ks=ks["berlaku"]))
     else:
-        try:
-            harus = tgl.replace(year=tgl.year + tahun)
-        except ValueError:  # 29 Februari
-            harus = tgl.replace(year=tgl.year + tahun, day=28)
+        harus = _pada_tahun(tgl_acuan, tgl_acuan.year + tahun)
         ok = tanggal(ks["berlaku"]) == harus
         tambah(_baris(21, OK if ok else BEDA, ks=ks["berlaku"],
-                      catatan="" if ok else f"Seharusnya {tulis_tanggal(harus)} (+{tahun} tahun)."))
+                      catatan="" if ok else f"Seharusnya {tulis_tanggal(harus)} (tahun order {tgl_acuan.year} + {tahun} tahun)."))
 
     def standar():
         teks_ks = kunci(ks["standar"])
@@ -459,9 +474,10 @@ def periksa(sub, ko, cp, ks):
     if not ks["tgl_ttd"]:
         tambah(_baris(29, NA, catatan="Belum ditandatangani."))
     else:
-        ok = bool(ttd and tgl and ttd >= tgl and ttd.year == tgl.year and ttd.month - tgl.month <= 1)
+        ok = bool(ttd and tgl_acuan and ttd >= tgl_acuan and ttd.year == tgl_acuan.year
+                  and ttd.month - tgl_acuan.month <= 1)
         tambah(_baris(29, OK if ok else BEDA, ks=ks["tgl_ttd"],
-                      catatan="" if ok else f"Tidak wajar terhadap tanggal verifikasi {ks['tanggal']}."))
+                      catatan="" if ok else f"Tidak wajar terhadap tanggal verifikasi {tulis_tanggal(tgl_acuan)}."))
 
     wajib = bool(re.search(PAKAI_KAN, jenis))
     if re.match(r"timbangan", jenis):
