@@ -48,9 +48,12 @@ summary { cursor: pointer; font-weight: 600; }
   nav button { width: auto; white-space: nowrap; }
   main { padding: 12px 14px 50px; }
 }
-.baris-riwayat { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; }
-.baris-riwayat > details { flex: 1; min-width: 0; margin: 0; }
-.baris-riwayat > button.tombol.hapus { margin: 0; color: #b3261e; border-color: #b3261e; }
+.baris-riwayat { margin-top: 8px; }
+.baris-riwayat > details { margin: 0; }
+/* tombol Hapus ada di dalam kotak, di kanan judul */
+.baris-riwayat > details > summary { padding-right: 84px; }
+.baris-riwayat button.tombol.hapus { position: absolute; right: 0; top: 50%; transform: translateY(-50%); margin: 0;
+  padding: 3px 14px; font-weight: 400; color: #b3261e; border-color: #b3261e; }
 /* judul (segitiga buka/tutup) tetap terlihat saat isinya digulir */
 details > summary { position: sticky; top: 0; z-index: 3; background: #fff; padding: 6px 0; }
 details details > summary { top: 34px; z-index: 2; }

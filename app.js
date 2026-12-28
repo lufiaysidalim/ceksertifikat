@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.035";
+const VERSI = "b0.036";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -54,7 +54,7 @@ function el(tag, atribut = {}, ...anak) {
   return e;
 }
 const tombol = (teks, aksi, atribut = {}) =>
-  el("button", { type: "button", class: "tombol", onclick: () => jalankan(aksi), ...atribut }, teks);
+  el("button", { type: "button", class: "tombol", onclick: (e) => { e.preventDefault(); jalankan(aksi); }, ...atribut }, teks);
 const pesan = (teks, jenis = "") => el("div", { class: `pesan ${jenis}` }, teks);
 const tabel = (kepala, baris, kelas = []) => el("div", { class: "gulung" }, el("table", {},
   el("tr", {}, kepala.map((k) => el("th", {}, k))),
@@ -294,7 +294,7 @@ async function hasil() {
 }
 
 // satu order di Riwayat; isinya baru dibaca saat kotaknya dibuka
-async function kotakRiwayat(r) {
+async function kotakRiwayat(r, hapus) {
   const badan = el("div", {});
   const isi = async () => {
     const h = await panggil("evaluasi", { kode: r.kode });
@@ -315,7 +315,7 @@ async function kotakRiwayat(r) {
       kotakTemuan(h, r.kode), detail, rinci].flat(3));
   };
   const kotak = el("details", { "data-kunci": r.kode },
-    el("summary", {}, `${r.order}  |  ${r.waktu}  |  ${r.sub.length} alat  |  ${jumlah(r.tampil)}`), badan);
+    el("summary", {}, `${r.order}  |  ${r.waktu}  |  ${r.sub.length} alat  |  ${jumlah(r.tampil)}`, hapus), badan);
   if (pilihan.terbuka.has(r.kode)) { await isi(); kotak.open = true; }
   kotak.addEventListener("toggle", () => {
     if (!kotak.open) { pilihan.terbuka.delete(r.kode); return; }
@@ -348,14 +348,13 @@ const HALAMAN = {
         `Order yang dievaluasi lebih dari sekali: ${ganda.join(", ")}` : "Tidak ada order ganda."),
       kendali(true), semua.length ? null : pesan("Belum ada evaluasi."),
       (await Promise.all(semua.map(async (r) => el("div", { class: "baris-riwayat" },
-        await kotakRiwayat(r),
-        tombol("Hapus", async () => {
+        await kotakRiwayat(r, tombol("Hapus", async () => {
           if (!confirm(`Hapus evaluasi ${r.order} (${r.waktu}, ${r.sub.length} alat)?\n\n` +
             "Datanya juga hilang dari Daftar Order dan Laporan Bulanan. Tidak bisa dikembalikan.")) return;
           await dengan("Menghapus", () => panggil("hapus_evaluasi", { kode: r.kode }));
           if (r.kode === hasilKode) hasilKode = null;
           await buka(halamanKini);
-        }, { class: "tombol hapus" })))))];
+        }, { class: "tombol hapus" }))))))];
   },
 
   async "Daftar Order"() {

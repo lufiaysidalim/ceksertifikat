@@ -56,3 +56,4 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.033: temuan tersembunyi jadi abu-abu, "Yang telah dihapus" dengan Kembalikan dan Hapus permanen, tombol menempel di atas tabel; sebutan dan jenis alat jadi ragu-ragu.
 - v b0.034: tahun "berlaku sampai" mengikuti tahun nomor order, bukan tahun pengujian.
 - v b0.035: tombol ragu-ragu berganti "Kembalikan semua ragu-ragu"; Riwayat Evaluasi tampil seperti Evaluasi dengan tombol Detail.
+- v b0.036: kotak Riwayat selebar kotak lain, tombol Hapus di dalam kotak.
