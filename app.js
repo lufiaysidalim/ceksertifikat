@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.034";
+const VERSI = "b0.035";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -183,13 +183,17 @@ function kelola(t, id) {
   const isi = [...t.tampil, ...t.sembunyi.map((x) => ({ ...x, disembunyikan: true }))].sort(urutan);
   const tampil = (d) => d.filter((x) => !x.disembunyikan);
   const ragu = (d) => d.filter((x) => x.status === "CEK");
+  const raguTersembunyi = ragu(isi).filter((x) => x.disembunyikan);
+  const tombolRagu = !ragu(tampil(isi)).length && raguTersembunyi.length
+    ? ["Kembalikan semua ragu-ragu", () => raguTersembunyi, null]
+    : ["Sembunyikan semua ragu-ragu", () => ragu(tampil(isi)), "sembunyi",
+      (n) => `Sembunyikan ${n} temuan ragu-ragu (kuning)?`];
   return el("div", {},
     isi.length ? tabelTemuan(isi, [
       ["Sembunyikan yang dipilih", tampil, "sembunyi"],
       ["Tampilkan yang dipilih", (d) => d.filter((x) => x.disembunyikan), null],
       ["Hapus yang dipilih", (d) => d, "hapus"],
-      ["Sembunyikan semua ragu-ragu", () => ragu(tampil(isi)), "sembunyi",
-        (n) => `Sembunyikan ${n} temuan ragu-ragu (kuning)?`],
+      tombolRagu,
       ["Hapus semua ragu-ragu", () => ragu(isi), "hapus",
         (n) => `Hapus ${n} temuan ragu-ragu (kuning)?\n\nMasih bisa dikembalikan dari "Yang telah dihapus".`],
     ]) : pesan("Tidak ada temuan yang tampil.", "baik"),
@@ -203,7 +207,8 @@ function kelola(t, id) {
 }
 
 // ---------------------------------------------------------------- halaman
-const pilihan = { urut: null, cari: "", saring: "Semua", bulan: "", order: "" };
+const pilihan = { urut: null, cari: "", saring: "Semua", bulan: "", order: "",
+  terbuka: new Set(), rinci: new Set() };
 // nama dan NIP hanya diingat di browser ini, tidak ikut ke GitHub
 const bacaPetugas = () => { try { return JSON.parse(localStorage.getItem("kuhpv")) || {}; } catch { return {}; } };
 
@@ -266,19 +271,58 @@ async function proses() {
   $("#kesimpulan")?.scrollIntoView({ behavior: "smooth" });
 }
 
-async function hasil() {
-  const h = await panggil("evaluasi", { kode: hasilKode });
+// dipakai bersama oleh Evaluasi Baru dan Riwayat Evaluasi, agar tampilan dan tombolnya sama
+function ringkasanOrder(h) {
   const n = (s, k) => String(s.jumlah[k]);
-  return [el("h2", { id: "kesimpulan" }, `Kesimpulan order ${h.order}`), el("div", { class: "redup" }, `Diperiksa: ${h.waktu}`),
-    pesanHasil ? pesan(pesanHasil) : null,
+  return [el("div", { class: "redup" }, `Diperiksa: ${h.waktu}`),
     tabel(["Sub order", ...["OK", "BEDA", "CEK", "NA", "MANUAL"].map((k) => IKON[k])],
       h.sub.map((s) => [s.sub, n(s, "OK"), n(s, "BEDA"), n(s, "CEK"), n(s, "NA"), n(s, "MANUAL")])),
-    h.masalah.map((m) => pesan(m)),
+    h.masalah.map((m) => pesan(m))];
+}
+const kotakTemuan = (h, id) => el("details", { "data-kunci": `kelola-${id}` },
+  el("summary", {}, "Sembunyikan / hapus temuan"), kelola(h, id));
+const tabelSub = (h, id) => h.sub.map((s) => el("details", { "data-kunci": `sub-${id}-${s.sub}`, open: s.jumlah.BEDA > 0 },
+  el("summary", {}, `${s.sub}  |  ❌ ${s.jumlah.BEDA}  ⚠️ ${s.jumlah.CEK}`),
+  tabelPeriksa(s.baris)));
+
+async function hasil() {
+  const h = await panggil("evaluasi", { kode: hasilKode });
+  return [el("h2", { id: "kesimpulan" }, `Kesimpulan order ${h.order}`), ringkasanOrder(h),
+    pesanHasil ? pesan(pesanHasil) : null,
     unduh("Unduh laporan PDF", "pdf", { jenis: "evaluasi", kunci: hasilKode }),
-    el("details", { "data-kunci": "kelola-baru" }, el("summary", {}, "Sembunyikan / hapus temuan"), kelola(h, "baru")),
-    h.sub.map((s) => el("details", { open: s.jumlah.BEDA > 0 },
-      el("summary", {}, `${s.sub}  |  ❌ ${s.jumlah.BEDA}  ⚠️ ${s.jumlah.CEK}`),
-      tabelPeriksa(s.baris)))];
+    kotakTemuan(h, "baru"), tabelSub(h, "baru")];
+}
+
+// satu order di Riwayat; isinya baru dibaca saat kotaknya dibuka
+async function kotakRiwayat(r) {
+  const badan = el("div", {});
+  const isi = async () => {
+    const h = await panggil("evaluasi", { kode: r.kode });
+    const rinci = el("div", {});
+    const gambar = () => {
+      const buka = pilihan.rinci.has(r.kode);
+      detail.textContent = buka ? "Tutup detail" : "Detail";
+      detail.setAttribute("aria-expanded", buka);
+      rinci.replaceChildren(...(buka ? tabelSub(h, r.kode) : []));
+    };
+    const detail = tombol("Detail", () => {
+      if (!pilihan.rinci.delete(r.kode)) pilihan.rinci.add(r.kode);
+      gambar();
+    });
+    gambar();
+    badan.replaceChildren(...[el("h3", {}, `Order ${h.order}`), ringkasanOrder(h),
+      unduh("Unduh laporan PDF", "pdf", { jenis: "evaluasi", kunci: r.kode }),
+      kotakTemuan(h, r.kode), detail, rinci].flat(3));
+  };
+  const kotak = el("details", { "data-kunci": r.kode },
+    el("summary", {}, `${r.order}  |  ${r.waktu}  |  ${r.sub.length} alat  |  ${jumlah(r.tampil)}`), badan);
+  if (pilihan.terbuka.has(r.kode)) { await isi(); kotak.open = true; }
+  kotak.addEventListener("toggle", () => {
+    if (!kotak.open) { pilihan.terbuka.delete(r.kode); return; }
+    pilihan.terbuka.add(r.kode);
+    if (!badan.childNodes.length) jalankan(isi);
+  });
+  return kotak;
 }
 
 const HALAMAN = {
@@ -303,18 +347,15 @@ const HALAMAN = {
       el("div", {}, gabung), el("div", { class: "redup" }, ganda.length ?
         `Order yang dievaluasi lebih dari sekali: ${ganda.join(", ")}` : "Tidak ada order ganda."),
       kendali(true), semua.length ? null : pesan("Belum ada evaluasi."),
-      semua.map((r) => el("div", { class: "baris-riwayat" },
-        el("details", { "data-kunci": r.kode },
-          el("summary", {}, `${r.order}  |  ${r.waktu}  |  ${r.sub.length} alat`),
-          el("p", {}, `${jumlah(r.tampil)}  ·  Sub order: ${r.sub.join(", ")}`), kelola(r, r.kode),
-          unduh("Unduh laporan PDF", "pdf", { jenis: "evaluasi", kunci: r.kode })),
+      (await Promise.all(semua.map(async (r) => el("div", { class: "baris-riwayat" },
+        await kotakRiwayat(r),
         tombol("Hapus", async () => {
           if (!confirm(`Hapus evaluasi ${r.order} (${r.waktu}, ${r.sub.length} alat)?\n\n` +
             "Datanya juga hilang dari Daftar Order dan Laporan Bulanan. Tidak bisa dikembalikan.")) return;
           await dengan("Menghapus", () => panggil("hapus_evaluasi", { kode: r.kode }));
           if (r.kode === hasilKode) hasilKode = null;
           await buka(halamanKini);
-        }, { class: "tombol hapus" })))];
+        }, { class: "tombol hapus" })))))];
   },
 
   async "Daftar Order"() {
@@ -444,6 +485,7 @@ const HALAMAN = {
     return [el("h2", {}, "Panduan"), el("ol", {},
       el("li", {}, "Buka Evaluasi Baru, isi nomor order, pilih kartu order, cerapan, konsep sertifikat, dan (bila ada) surat keterangan."),
       el("li", {}, "Klik Proses. Hasil otomatis masuk Riwayat Evaluasi."),
+      el("li", {}, "Di Riwayat, buka satu order untuk melihat kesimpulan dan temuannya; tombol Detail menampilkan tabel tiap sub order."),
       el("li", {}, "Di Riwayat, Gabung order sama menyatukan pemeriksaan bernomor order sama; per sub order dipakai yang terbaru."),
       el("li", {}, "Temuan yang ternyata benar: centang lalu Sembunyikan (jadi abu-abu) atau Hapus (pindah ke Yang telah dihapus, bisa dikembalikan atau dihapus permanen). Berlaku di semua menu."),
       el("li", {}, "Nama file harus memuat nomor sub order, contoh 26.001-01.01.pdf.")),

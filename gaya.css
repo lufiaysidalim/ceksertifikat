@@ -71,6 +71,10 @@ label.pilih input { width: auto; }
 .alat-temuan button.tombol { margin: 8px 0 0; }
 .alat-temuan .redup { margin-top: 8px; }
 .terhapus .alat-temuan { top: 67px; }
+/* di Riwayat ada satu kotak pembungkus lagi, jadi judul dan tombol di dalamnya turun satu baris */
+.baris-riwayat .alat-temuan { top: 67px; }
+.baris-riwayat .terhapus > summary { top: 67px; }
+.baris-riwayat .terhapus .alat-temuan { top: 101px; }
 tr.sembunyi td, table.periksa tr.MANUAL td { background: #e6e8eb; color: #6b7280; }
 tr.sembunyi td:nth-child(3) { filter: grayscale(1); }
 @media (max-width: 720px) { .alat-temuan button.tombol { font-size: 12px; padding: 5px 8px; } }
