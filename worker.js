@@ -40,7 +40,8 @@ try:  # dipakai hanya untuk PDF yang terkunci sandi
 except ImportError:
     Pencari.nama.add("cryptography")
 sys.meta_path.insert(0, Pencari())
-from pemeriksa import web_api
+from pemeriksa import web_api, riwayat
+riwayat.TULIS_PDF = False  # PDF dibuat saat diunduh
 `;
 
 let py, api;
@@ -80,7 +81,7 @@ async function siapkan() {
 const siap = siapkan().then(() => postMessage({ siap: true }),
   (e) => { postMessage({ gagal: String(e.message || e) }); throw e; });
 
-const UBAH = new Set(["maju", "gabung", "atur", "ubah_catatan", "kembalikan_awal", "pulihkan", "hapus_evaluasi", "hapus_lama", "perbarui_pdf"]);
+const UBAH = new Set(["maju", "gabung", "atur", "ubah_catatan", "kembalikan_awal", "geser", "pulihkan", "hapus_evaluasi", "hapus_lama"]);
 
 onmessage = async ({ data: { id, op, argumen, berkas } }) => {
   try {

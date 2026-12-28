@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from .util import NAMA_BULAN
 # versi web mengarahkan data ke penyimpanan browser lewat PEMERIKSA_DATA
 FOLDER = Path(os.environ.get("PEMERIKSA_DATA") or Path(__file__).resolve().parent.parent / "laporan")
 TEMUAN = ("BEDA", "CEK")
+# Versi web tidak menyimpan PDF (dibuat saat diunduh), agar setiap perubahan cepat.
+TULIS_PDF = True
 
 
 def _berkas_tindakan():
@@ -55,16 +58,18 @@ def catatan_ubahan():
 
 def ubah_catatan(daftar_temuan, teks):
     """Ganti narasi catatan temuan. teks kosong = kembali ke catatan asli."""
-    isi = catatan_ubahan()
     teks = str(teks or "").strip()
-    for t in daftar_temuan:
-        if not teks or teks == str(t.get("asli", t["catatan"])).strip():
-            isi.pop(t["kunci"], None)
-        else:
-            isi[t["kunci"]] = {"teks": teks, "order": t["order"], "sub": t["sub"],
-                               "waktu": datetime.now().isoformat(timespec="seconds")}
-    _tulis_json(_berkas_catatan(), isi)
-    return perbarui_pdf({t["order"] for t in daftar_temuan})
+    orders = {t["order"] for t in daftar_temuan}
+    with _merekam(orders):
+        isi = catatan_ubahan()
+        for t in daftar_temuan:
+            if not teks or teks == str(t.get("asli", t["catatan"])).strip():
+                isi.pop(t["kunci"], None)
+            else:
+                isi[t["kunci"]] = {"teks": teks, "order": t["order"], "sub": t["sub"],
+                                   "waktu": datetime.now().isoformat(timespec="seconds")}
+        _tulis_json(_berkas_catatan(), isi)
+    return perbarui_pdf(orders)
 
 
 def _dengan_catatan(b, kunci, ubahan):
@@ -83,14 +88,77 @@ def jumlah_ubahan(order=None):
 
 def kembalikan_awal(order=None):
     """Buang semua ubahan manual satu order (None = semua order). Hasil pemeriksaan asli tidak pernah diubah."""
-    orders = set()
-    for baca, berkas in ((tindakan, _berkas_tindakan()), (catatan_ubahan, _berkas_catatan())):
-        isi = baca()
-        sisa = {k: v for k, v in isi.items() if order is not None and v.get("order") != order}
-        if len(sisa) != len(isi):
-            orders |= {v.get("order") for k, v in isi.items() if k not in sisa}
-            _tulis_json(berkas, sisa)
+    orders = {v.get("order") for isi in (tindakan(), catatan_ubahan()) for v in isi.values()
+              if order is None or v.get("order") == order}
+    with _merekam(orders):
+        for o in orders:
+            _pasang(o, {"tindakan": {}, "catatan": {}})
     return perbarui_pdf(orders) if orders else []
+
+
+# ---------------------------------------------------------------- mundur / maju
+BATAS_JEJAK = 50  # langkah yang diingat per order
+_ISI = {"tindakan": (tindakan, _berkas_tindakan), "catatan": (lambda: catatan_ubahan(), lambda: _berkas_catatan())}
+
+
+def _berkas_jejak():
+    return FOLDER / "jejak.json"
+
+
+def jejak():
+    try:
+        return json.loads(_berkas_jejak().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _keadaan(order):
+    """Ubahan manual satu order saat ini."""
+    return {nama: {k: v for k, v in baca().items() if v.get("order") == order}
+            for nama, (baca, _) in _ISI.items()}
+
+
+def _pasang(order, keadaan):
+    for nama, (baca, berkas) in _ISI.items():
+        lain = {k: v for k, v in baca().items() if v.get("order") != order}
+        _tulis_json(berkas(), {**lain, **keadaan[nama]})
+
+
+def _inti(keadaan):
+    """Tanpa jam: menyembunyikan yang sudah tersembunyi bukan perubahan."""
+    return {nama: {k: (v.get("aksi"), v.get("teks")) for k, v in isi.items()} for nama, isi in keadaan.items()}
+
+
+@contextmanager
+def _merekam(orders):
+    """Catat keadaan sebelum perubahan, agar bisa dimundurkan."""
+    sebelum = {o: _keadaan(o) for o in orders}
+    yield
+    isi = jejak()
+    for o, lama in sebelum.items():
+        if _inti(lama) != _inti(_keadaan(o)):
+            satu = isi.setdefault(o, {"mundur": [], "maju": []})
+            satu["mundur"] = (satu["mundur"] + [lama])[-BATAS_JEJAK:]
+            satu["maju"] = []  # perubahan baru menghapus cabang "setelahnya"
+    _tulis_json(_berkas_jejak(), isi)
+
+
+def jumlah_jejak(order):
+    satu = jejak().get(order, {})
+    return {arah: len(satu.get(arah, [])) for arah in ("mundur", "maju")}
+
+
+def geser(order, arah):
+    """arah "mundur" = simpanan sebelumnya, "maju" = simpanan setelahnya."""
+    isi = jejak()
+    satu = isi.get(order, {})
+    if not satu.get(arah):
+        return []
+    sekarang = _keadaan(order)
+    _pasang(order, satu[arah].pop())
+    satu["maju" if arah == "mundur" else "mundur"].append(sekarang)
+    _tulis_json(_berkas_jejak(), isi)
+    return perbarui_pdf({order})
 
 
 # ---------------------------------------------------------------- cadangkan dan pulihkan
@@ -128,6 +196,7 @@ def pulihkan(teks, ganti=False):
         _tulis_json(FOLDER / f"{kode}.json", r)
     _tulis_tindakan(aksi if ganti else {**tindakan(), **aksi})
     _tulis_json(_berkas_catatan(), ubahan if ganti else {**catatan_ubahan(), **ubahan})
+    _berkas_jejak().unlink(missing_ok=True)  # langkah mundur/maju lama tidak cocok lagi
     perbarui_pdf()
     return len(evaluasi)
 
@@ -142,15 +211,17 @@ def atur(daftar_temuan, aksi):
     """aksi: 'sembunyi', 'hapus', 'permanen' (hapus permanen), atau None (tampilkan/kembalikan).
 
     Temuan = hasil temuan()/tersembunyi()/terhapus()."""
-    isi = tindakan()
-    for t in daftar_temuan:
-        if aksi is None:
-            isi.pop(t["kunci"], None)
-        else:
-            isi[t["kunci"]] = {"aksi": aksi, "order": t["order"], "sub": t["sub"],
-                               "waktu": datetime.now().isoformat(timespec="seconds")}
-    _tulis_tindakan(isi)
-    return perbarui_pdf({t["order"] for t in daftar_temuan})
+    orders = {t["order"] for t in daftar_temuan}
+    with _merekam(orders):
+        isi = tindakan()
+        for t in daftar_temuan:
+            if aksi is None:
+                isi.pop(t["kunci"], None)
+            else:
+                isi[t["kunci"]] = {"aksi": aksi, "order": t["order"], "sub": t["sub"],
+                                   "waktu": datetime.now().isoformat(timespec="seconds")}
+        _tulis_tindakan(isi)
+    return perbarui_pdf(orders)
 
 
 def terapkan(order, data):
@@ -348,6 +419,10 @@ def perbarui_pdf(orders=None):
 
     Mengembalikan nama berkas yang gagal ditulis (biasanya sedang dibuka di program lain).
     """
+    if not TULIS_PDF:  # sisa PDF simpanan versi lama dibuang
+        for f in FOLDER.glob("*.pdf"):
+            f.unlink(missing_ok=True)
+        return []
     evaluasi = daftar()
     semua = per_order(evaluasi)
     bulan = set(bulan_order(semua))

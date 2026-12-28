@@ -91,7 +91,8 @@ def _cari_evaluasi(kode):
 
 def _temuan(order, data):
     return {"tampil": riwayat.temuan(order, data), "sembunyi": riwayat.tersembunyi(order, data),
-            "hapus": riwayat.terhapus(order, data), "ubahan": riwayat.jumlah_ubahan(order)}
+            "hapus": riwayat.terhapus(order, data), "ubahan": riwayat.jumlah_ubahan(order),
+            **riwayat.jumlah_jejak(order)}
 
 
 def evaluasi(kode):
@@ -122,6 +123,7 @@ def _per_order(orders, urut):
                 if k in kumpul:
                     kumpul[k] += v
         hasil.append({"order": order, "alat": len(subs), "ubahan": riwayat.jumlah_ubahan(order),
+                      **riwayat.jumlah_jejak(order),
                       "waktu": waktu_lengkap(max(w for _, w in subs.values())), **kumpul})
     return hasil
 
@@ -154,11 +156,18 @@ def atur(temuan, aksi):
 
 
 def ubah_catatan(temuan, teks):
-    return riwayat.ubah_catatan(temuan, teks)
+    """Balasan cukup untuk memperbarui tampilan tanpa menggambar ulang halaman."""
+    gagal = riwayat.ubah_catatan(temuan, teks)
+    order = temuan[0]["order"]
+    return {"gagal": gagal, "ubahan": riwayat.jumlah_ubahan(order), **riwayat.jumlah_jejak(order)}
 
 
 def kembalikan_awal(order=None):
     return riwayat.kembalikan_awal(order)
+
+
+def geser(order, arah):
+    return riwayat.geser(order, arah)
 
 
 def cadangkan():
@@ -243,18 +252,13 @@ def csv_temuan(jenis, kunci=""):
 def info():
     berkas = [f for f in riwayat.FOLDER.glob("*") if f.is_file()]
     return {"versi": VERSI, "urutan": riwayat.URUTAN, "poin": aturan.NAMA_POIN, "evaluasi": len(riwayat.daftar()), "ubahan": riwayat.jumlah_ubahan(),
-            "ukuran_mb": round(sum(f.stat().st_size for f in berkas) / 1e6, 2),
-            "pdf": sorted(f.name for f in berkas if f.suffix == ".pdf")}
+            "ukuran_mb": round(sum(f.stat().st_size for f in berkas if f.suffix != ".pdf") / 1e6, 2)}
 
 
 def baca_alat():
     return alat.daftar()
 
 
-def perbarui_pdf():
-    return riwayat.perbarui_pdf()
-
-
 OPERASI = {f.__name__: f for f in (
-    mulai, maju, evaluasi, order_ganda, gabung, daftar_riwayat, daftar_order, bulanan, atur, ubah_catatan, kembalikan_awal, cadangkan, pulihkan, hapus_evaluasi, hapus_lama, pdf,
-    csv_temuan, info, baca_alat, perbarui_pdf, data_kuhpv, cetak_kuhpv)}
+    mulai, maju, evaluasi, order_ganda, gabung, daftar_riwayat, daftar_order, bulanan, atur, ubah_catatan, kembalikan_awal, geser, cadangkan, pulihkan, hapus_evaluasi, hapus_lama, pdf,
+    csv_temuan, info, baca_alat, data_kuhpv, cetak_kuhpv)}
