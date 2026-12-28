@@ -58,6 +58,9 @@ def langkah(order, file_ko, files_cp, files_ks, files_sk=()):
         except Exception as e:  # satu file rusak tidak menghentikan yang lain
             masalah.append(f"{nama}: gagal dibaca ({type(e).__name__})")
             continue
+        # surat keterangan yang terunggah di kotak sertifikat tetap diperiksa sebagai surat
+        if jenis == "ks" and "SURAT KETERANGAN" in isi["teks"] and "/KET/" in isi["teks"]:
+            jenis, isi = "sk", surat.baca(f)
         if jenis == "sk":
             # satu sub order boleh punya beberapa surat; satu surat bisa menyebut beberapa sub order
             tujuan = [urut[0]] if urut else sorted(set(re.findall(POLA_SUB, isi)))

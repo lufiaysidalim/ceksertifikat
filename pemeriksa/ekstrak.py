@@ -1,5 +1,6 @@
 """Membaca PDF kartu order (KO) dan konsep sertifikat (KS). Cerapan: lihat cerapan.py."""
 import re
+from bisect import bisect_left
 
 import pdfplumber
 
@@ -11,6 +12,34 @@ def _buka(f):
     if hasattr(f, "seek"):
         f.seek(0)
     return pdfplumber.open(f)
+
+
+class _Terlihat:
+    """PDF sertifikat tanpa catatan di luar halaman (tidak terlihat dan tidak tercetak).
+    Hanya untuk sertifikat: pada cerapan, teks yang meluber sedikit dari halaman tetap dibaca."""
+
+    def __init__(self, pdf):
+        self.pages = [_tanpa_spasi_sisipan(h.filter(_di_halaman(h.width, h.height))) for h in pdf.pages]
+
+
+def _tanpa_spasi_sisipan(hal):
+    """Baris kosong yang menimpa huruf di baris lain membuat "Mettler" terbaca "M ettler"."""
+    atas = sorted(c["top"] for c in hal.chars if c["text"].strip())
+
+    def baris_berisi(o):
+        if o.get("object_type") != "char" or o["text"].strip():
+            return True
+        i = bisect_left(atas, o["top"] - 1)
+        if i < len(atas) and atas[i] <= o["top"] + 1:  # spasi biasa di antara kata
+            return True
+        return not any(abs(t - o["top"]) <= 6 for t in atas)
+    return hal.filter(baris_berisi)
+
+
+def _di_halaman(lebar, tinggi):
+    # huruf yang mulai di luar tepi kanan adalah catatan; tepi lain diberi kelonggaran 10%
+    return lambda o: o.get("object_type") != "char" or (
+        o["x0"] < lebar and o["x1"] > -lebar * .1 and o["top"] < tinggi * 1.1 and o["bottom"] > -tinggi * .1)
 
 
 def _tabel_dan_teks(pdf, toleransi=4):
@@ -93,7 +122,8 @@ def _di_kanan_atas(g, hal):
 
 
 def baca_sertifikat(f):
-    with _buka(f) as pdf:
+    with _buka(f) as asli:
+        pdf = _Terlihat(asli)
         # toleransi lebih besar agar angka subskrip (F2) tetap satu baris
         tabel, teks = _tabel_dan_teks(pdf, 5)
         h1 = pdf.pages[0]
@@ -125,6 +155,9 @@ def baca_sertifikat(f):
     if bahan:
         bahan, _, koef = re.sub(r"\s*/\s*(?:°|o ?)C$", "", bahan).rpartition("/")
     nominal = isian("Massa Nominal", r"Kapasitas ?/ ?Daya [Bb]aca")
+    if not nominal:  # thermohygro: "Rentang Ukur/ Daya Baca : - / 0,1 oC", baris berikutnya untuk %RH
+        m = re.search(r"(?m)^Rentang Ukur ?/ ?Daya [Bb]aca\s*:\s*(.*)$(?:\n.*?(- ?/ ?[\d.,]+ ?% ?RH))?", p1)
+        nominal = rapi(" ".join(filter(None, m.groups()))) if m else ""
     if not nominal:
         nominal = " / ".join(filter(None, (isian("Kapasitas", "Rentang Ukur"), isian("Daya [Bb]aca"))))
     rentang = re.search(r"Rentang Ukur/ ?Daya Baca\s*:\s*(.*)\n(?:Range / Readability )?(.*%RH)", p1)
@@ -133,7 +166,7 @@ def baca_sertifikat(f):
     ks = {
         "no_sert": _cari(r"NOMOR\s+(\S*/PKTN\S+)", p1),
         "no_sert_h2": _cari(r"NOMOR\s+(\S*/PKTN\S+)", p2),
-        "order": _cari(rf"({SUB})", p1),
+        "order": _cari(rf"({SUB})", p1) or re.sub(r"\s", "", _cari(r"(\d\d\.\d{3} ?- ?\d\d ?\. ?\d\d)", p1)),
         "pesanan": _cari(r"\b([A-E]\d{3})\s*/", p1),
         "tgl_order": _cari(r"(?s)Order Number\s*\n?\s*(\d{2} \w+ \d{4})", p1),
         "nama": isian("Nama Alat"), "merek": isian("Merek"), "model": isian("Model / Tipe") or "-",

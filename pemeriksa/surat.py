@@ -280,7 +280,13 @@ def periksa(sub, ko, daftar, cp=None):
 
         # 42: kapasitas dan daya baca terhadap cerapan
         tertulis = " / ".join(x for x in (isi["kapasitas"], isi["daya"]) if x)
-        if tertulis:
+        if tertulis and not cp and a.get("nominal"):
+            # alat batal tidak punya cerapan: cocokkan dengan kartu order
+            from .aturan import _nominal
+            sama = [_nominal(x) for x in tertulis.split(" / ")] == [_nominal(x) for x in a["nominal"].split(" / ")]
+            tambah(42, OK if sama else CEK, a["nominal"], ks=tertulis,
+                   catatan="" if sama else "berbeda dengan kartu order.")
+        elif tertulis:
             baris_cp = [b for b in cp_teks.splitlines()
                         if re.search(r"(?i)kap\b|kapasitas|kap\.|volume nominal|vol\. nominal|skala terkecil|daya baca|^0\.\d", b)]
             ada = _bilangan(" ".join(baris_cp))

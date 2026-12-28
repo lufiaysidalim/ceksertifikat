@@ -15,7 +15,7 @@ def minus(s):
 
 def rapi(s):
     """Rapikan spasi, tanda hubung, dan spasi sebelum koma."""
-    s = re.sub(r"\s+", " ", (s or "").replace("–", "-")).strip()
+    s = re.sub(r"\s+", " ", minus(s).replace("—", "-")).strip()
     return re.sub(r" +([,;])", r"\1", s)
 
 

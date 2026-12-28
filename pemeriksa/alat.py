@@ -19,7 +19,7 @@ BAWAAN = [
 # urut dari TERLAMA ke TERBARU. Saat ada versi baru, TAMBAHKAN di belakang: versi lama jangan dihapus.
 # Daftar kosong = form ada di database tetapi tidak mencantumkan nomor versi.
 VERSI_DATABASE = {
-    "mass_comparator": ["26.01.07"], "anak_timbangan": ["26.01.30", "26.11.17"], "timbangan": ["26.06.10"],
+    "mass_comparator": ["26.01.07"], "anak_timbangan": ["26.01.30", "26.10.02", "26.11.17"], "timbangan": ["26.06.10"],
     "bejana": ["26.01.26", "26.07.16"], "gelas_ukur": ["26.01.26"], "tongkat": ["26.01.01", "26.06.10"], "salib": ["26.06.10"],
     "jangka_sorong": ["26.06.10"], "bourje": ["26.01.01"], "neraca": ["26.01.05"],
     "bidur": ["26.06.10"], "bath": ["26.01.06"],

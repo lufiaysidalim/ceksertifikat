@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.050";
+const VERSI = "b0.053";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -80,8 +80,8 @@ function tabelPeriksa(baris, temuan = []) {
         sel = [b.sisi_cp, b.sisi_ks].map((k) => el("td", { class: "hasil-uji", rowSpan: baris.some((x) => x.no === b.no + 1) ? 2 : 1 }, ...[tabelUji(k)].flat().filter(Boolean)));
       } else sel = gabungan(b.no) ? [] : [el("td", {}, sorot(b, "cp")), el("td", {}, sorot(b, "ks"))];
       return el("tr", { class: b.status }, el("td", {}, String(b.no)), el("td", {}, b.poin), el("td", {}, IKON[b.status]),
-        el("td", { class: "catatan" }, temuan.some((x) => x.kunci === b.kunci)
-          ? selCatatan(temuan.find((x) => x.kunci === b.kunci)) : b.catatan),
+        // ubah catatan hanya lewat tabel "Sembunyikan / hapus temuan"; di sini ikut berubah
+        el("td", { class: "catatan", ...(b.kunci ? { "data-catatan": b.kunci } : {}) }, b.catatan),
         el("td", {}, sorot(b, "ko")), ...sel);
     })));
 }
@@ -216,6 +216,8 @@ function selCatatan(x) {
     finally { tombolnya.forEach((t) => { t.disabled = false; }); }
     // kotak temuan ini di tabel lain ikut diperbarui
     document.querySelectorAll(`[data-temuan="${x.kunci}"]`).forEach((k) => k.ganti(teks));
+    const baru = teks || (x.asli ?? x.catatan);
+    document.querySelectorAll(`[data-catatan="${x.kunci}"]`).forEach((k) => k.replaceChildren(baru));
     document.querySelectorAll(`.deret-simpanan[data-order="${x.order}"]`).forEach((d) => d.isi(r));
     selesai(teks ? "Catatan disimpan." : "Catatan asli dikembalikan.", r.gagal);
   };
@@ -726,7 +728,7 @@ async function buka(nama, tetapTerbuka = false) {
   });
 }
 
-$("#menu").append(...Object.keys(HALAMAN).map((n) => el("button", { type: "button", onclick: () => buka(n) }, n)));
+$("#menu").append(...Object.keys(HALAMAN).map((n) => el("button", { type: "button", onclick: () => { scrollTo({ top: 0, behavior: "instant" }); buka(n); } }, n)));
 buka("Evaluasi Baru");
 bukaMemuat();
 

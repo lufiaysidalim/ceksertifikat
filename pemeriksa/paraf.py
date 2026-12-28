@@ -69,7 +69,7 @@ def _cari(baris, pola):
 def _cari_nama(baris, nama):
     """Kotak kemunculan nama yang paling bawah (bagian tanda tangan)."""
     kata = nama.split(",")[0].split()
-    for n in (min(2, len(kata)), 1):
+    for n in (len(kata), min(2, len(kata)), 1):
         pola = r"\s*".join(re.escape(k) for k in kata[:n])
         temu = [kotak for _, kotak in _cari(baris, pola)]
         if temu:

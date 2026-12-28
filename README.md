@@ -71,3 +71,6 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.048: gambar lingkaran berputar saat pertama memuat.
 - v b0.049: warna lingkaran memuat biru tua ke abu-abu; berubah menjadi kaca pembesar saat sistem siap.
 - v b0.050: semua pop-up proses memakai kaca pembesar dan berukuran sama.
+- v b0.051: cerapan timbangan elektronik (5-6 desimal, eksentrisitas dibaca per kolom, tare setting) dan gelas/labu ukur berkoma terbaca; catatan di luar halaman sertifikat diabaikan; nama petugas cerapan tidak terbaca dan Tongkat Duga Silinder menjadi ragu-ragu.
+- v b0.052: anak timbangan (keping bernominal sama, bahan, model/tipe), thermohygro dan termometer gelas lebih terbaca; nama disingkat dan merek beda spasi; tombol Ubah hanya di tabel temuan; menu menggulir ke atas.
+- v b0.053: satuan dikonversi (20 L = 20000 mL), BPSUML, nama petugas bergelar, nama Timbangan di kartu order, surat keterangan di kotak sertifikat, pembacaan cerapan dan paraf diperbaiki.

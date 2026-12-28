@@ -28,7 +28,7 @@ NAMA_POIN = [
 PAKAI_KAN = r"caliper|jangka sorong|anak timbangan.*\b(f1|f2|m1|m2)\b|bejana ukur|gelas ukur|labu ukur|th?ermometer(?!hygro)"
 
 SINGKATAN = {
-    r"\bBP SUML\b": "Balai Pengelolaan Standar Ukuran Metrologi Legal",
+    r"\bBP ?SUML\b": "Balai Pengelolaan Standar Ukuran Metrologi Legal",
     r"\bSUML\b": "Standar Ukuran Metrologi Legal",
     r"\bBSML\b": "Balai Standardisasi Metrologi Legal",
     r"\bBSN\b": "Badan Standardisasi Nasional",
@@ -49,10 +49,15 @@ def _sama(no, ko=None, cp=None, ks="", norm=kunci, catatan=""):
     return _baris(no, OK if ok else BEDA, ko, cp, ks, "" if ok else (catatan or "Isi tidak sama."))
 
 
+GELAR = re.compile(r",\s*(?:[A-Z][A-Za-z]{0,3}\.+(?: (?=[A-Z][A-Za-z]{0,3}\.))?)+(?:[A-Z][A-Za-z]{0,3}\b| [A-Z][a-z]{0,2}(?=\s*(?:/|$)))?")
+
+
 def _orang(s):
     """Nama tanpa gelar; dua petugas dipisah "/" menjadi beberapa nama."""
     daftar = s if isinstance(s, list) else s.split(" / ")
-    daftar = [x for n in daftar for x in n.split(" / ")]
+    # gelar juga memisahkan dua nama yang ditulis berurutan: "Arumi M., S.T. Aisyah Z., A.Md."
+    daftar = [GELAR.sub(" / ", n) for n in daftar]
+    daftar = [x for n in daftar for x in re.split(r"\s*/\s*", n)]
     return sorted(filter(None, (" ".join(kunci(n).split(",")[0].replace(".", " ").split()) for n in daftar)))
 
 
@@ -74,9 +79,18 @@ def _panggilan(pendek, lengkap):
     return True
 
 
+def _satu_orang(x, y):
+    """Nama sama walau terpotong atau sebagian katanya disingkat ("Happy K Windu" = "Happy Kartika Windu")."""
+    if x.startswith(y) or y.startswith(x):
+        return True
+    a, b = x.split(), y.split()
+    return len(a) == len(b) and any(p == q and len(p) > 1 for p, q in zip(a, b)) and all(
+        p == q or (min(len(p), len(q)) == 1 and p[0] == q[0]) for p, q in zip(a, b))
+
+
 def _orang_sama(a, b):
-    """Dua daftar nama lengkap orangnya sama; salah satu boleh terpotong."""
-    return len(a) == len(b) and all(any(x.startswith(y) or y.startswith(x) for y in b) for x in a)
+    """Dua daftar nama lengkap orangnya sama, urutannya boleh bertukar."""
+    return len(a) == len(b) and all(any(_satu_orang(x, y) for y in b) for x in a)
 
 
 def _lokasi(s):
@@ -85,7 +99,12 @@ def _lokasi(s):
 
 
 def _nominal(s):
-    return kunci(s).replace(",", ".").replace(" ", "")
+    """"20 L" = "20000 mL": massa, volume, dan panjang dibandingkan dalam satuan dasar (g, ml, mm)."""
+    def dasar(m):
+        besaran, kali = SATUAN[m[2]]
+        return f"{float(m[1]) * kali:.10g}" + {"massa": "g", "volume": "ml", "panjang": "mm"}[besaran]
+    s = kunci(s).replace(",", ".").replace(" ", "")
+    return re.sub(r"(\d+(?:\.\d+)?)(mg|kg|g|ml|l|mm|cm|m)(?![a-z])", dasar, s)
 
 
 def _panjang(s):
@@ -120,13 +139,13 @@ def _tulisan_suhu(s):
     s = re.sub(r"derajat|celc?sius|celcius", lambda m: "" if m[0] == "derajat" else "c", kunci(s))
     s = re.sub(r"(?<![a-z])o ?c(?![a-z])", "c", s.replace("℃", "c").replace("°", "").replace("º", ""))
     s = re.sub(r"(\d),(\d)", r"\1.\2", s)
-    return re.sub(r"[\s;,:/()]", "", s)
+    return re.sub(r"[\s;,:/()]", "", s).replace("%rh", "%")
 
 
 def _nama(s):
     """Samakan sebutan alat yang berbeda."""
-    s = kunci(re.sub(r" Kelas \w+| Ketelitian.*", "", s))
-    s = s.replace("thermometer", "termometer").replace("tongkat duga silinder pejal", "tongkat ukur")
+    s = kunci(re.sub(r" Kelas \w+| Ketelitian.*| daya baca.*", "", s))
+    s = re.sub(r"tongkat duga silinder (pejal|pipa)", "tongkat ukur", s.replace("thermometer", "termometer"))
     # sebutan di kartu order yang artinya sama dengan nama di cerapan dan sertifikat
     if re.search(r"meter presisi|komparator(?! massa)", s):
         return "komparator sidang"
@@ -227,9 +246,11 @@ def periksa(sub, ko, cp, ks):
             tambah(_baris(no, CEK, catatan="Cerapan belum diunggah atau templatnya belum ada."))
 
     nomor = [ks["order"]] + ([cp["order"]] if ada_cp else [])
-    salah = [n for n in nomor if n != sub]
-    tambah(_baris(1, BEDA if salah else OK, sub, dcp("order"), ks["order"],
-                  f"Seharusnya {sub}." if salah else ""))
+    salah = [n for n in nomor if n and n != sub]
+    kosong = [n for n, v in (("sertifikat", ks["order"]), ("cerapan", dcp("order"))) if v == ""]
+    tambah(_baris(1, BEDA if salah else CEK if kosong else OK, sub, dcp("order"), ks["order"],
+                  f"Seharusnya {sub}." if salah else
+                  f"Nomor order di {' dan '.join(kosong)} tidak terbaca." if kosong else ""))
 
     kelas_ko = re.search(r"Kelas (\w+)", alat["nama"])
     kelas_ko = kelas_ko[1] if kelas_ko else ""
@@ -246,6 +267,19 @@ def periksa(sub, ko, cp, ks):
             nama.update(status=CEK, catatan="Nama alat ditulis tidak lengkap di salah satu dokumen.")
     if nama["status"] == OK and any(_sebutan_lain(v) for v in (alat["nama"], dcp("nama"), ks["nama"]) if v):
         nama.update(status=CEK, catatan="Sebutan nama alat berbeda, dianggap alat yang sama.")
+    if nama["status"] == OK and _nama(alat["nama"]) == "tongkat ukur" and len(
+            {"duga" in kunci(v) for v in (alat["nama"], dcp("nama"), ks["nama"]) if v}) > 1:
+        nama.update(status=CEK, catatan="Tongkat Duga Silinder dianggap sama dengan Tongkat Ukur.")
+    # kartu order "Timbangan Kelas III m <= 100 kg": kelas dinilai di poin 7
+    if (re.match(r"timbangan kelas [iv]+( m ?[≤<=].*)?$", kunci(alat["nama"]))
+            and {_nama(v) for v in (dcp("nama"), ks["nama"]) if v} == {"timbangan elektronik"}):
+        nama.update(status=OK, catatan="")
+    # kartu order hanya menulis "Thermometer": jenisnya (Digital/Gelas) dilihat di wujud alat
+    lain = {_nama(v) for v in (dcp("nama"), ks["nama"]) if v}
+    if (re.match(r"th?ermometer(?!.*(gelas|digital|hygro))", kunci(alat["nama"])) and len(lain) == 1
+            and lain <= {"termometer gelas", "termometer digital"}
+            and ("daya baca" in kunci(alat["nama"]) or lain == {"termometer gelas"})):
+        nama.update(status=CEK, catatan="Hanya beda keterangan jenis (Digital/Gelas). Cocokkan dengan wujud alat.")
     tambah(nama)
     kelas = ks["kelas"] or c.get("kelas", "") or kelas_ko or ""
     jenis = f"{_nama(ks['nama'])} {kunci(kelas)}"
@@ -254,15 +288,21 @@ def periksa(sub, ko, cp, ks):
         tambah(_sama(7, kelas_ko or None, dcp("kelas"), ks["kelas"]))
     else:
         tambah(_baris(7, NA))
-    tambah(_sama(8, alat["merek"], dcp("merek"), ks["merek"]))
     longgar = lambda v: re.sub(r"[\s\-/]", "", v).casefold()
+    merek = _sama(8, alat["merek"], dcp("merek"), ks["merek"])
+    if merek["status"] == BEDA and len({longgar(v) for v in (alat["merek"], dcp("merek"), ks["merek"]) if v is not None}) == 1:
+        merek.update(status=CEK, catatan="Hanya beda spasi/tanda hubung.")
+    tambah(merek)
+    anak = "anak timbangan" in _nama(alat["nama"])
     for no, kol in ((9, "model"), (10, "seri")):
         dari_ko = alat[kol]
-        b = _sama(no, dari_ko, dcp(kol), ks[kol], norm=lambda v: re.sub(r"( ?/ ?-)+$", "", kunci(v)))
+        b = _sama(no, dari_ko, dcp(kol), ks[kol], norm=lambda v: re.sub(r" ?/ ?", "/", re.sub(r"( ?/ ?-)+$", "", kunci(v))))
         if b["status"] == BEDA:
             isi = [v for v in (dari_ko, dcp(kol), ks[kol]) if v is not None]
             if dari_ko == "-" and (not ada_cp or longgar(c[kol]) == longgar(ks[kol])):
                 b.update(status=CEK, catatan="Di kartu order kosong (-), di dokumen lain terisi.")
+            elif no == 9 and anak and dari_ko != "-" and all(v in ("-", "") for v in isi[1:]):
+                b.update(status=CEK, catatan="Anak timbangan: model/tipe hanya tertulis di kartu order.")
             elif len({longgar(v) for v in isi}) == 1:
                 b.update(status=CEK, catatan="Hanya beda spasi/tanda hubung.")
             elif no == 9 and _jenis_dari_nama(alat, isi[1:]):
@@ -311,8 +351,8 @@ def periksa(sub, ko, cp, ks):
             + ", ".join(map(str, c["seri_ganda"])) + "."])))
 
     bahan = c.get("bahan", "")
-    if not bahan and not ks["bahan"]:
-        tambah(_baris(13, NA))
+    if not ks["bahan"] and (not bahan or anak):  # sertifikat anak timbangan tidak mencantumkan bahan
+        tambah(_baris(13, NA, cp=bahan))
     else:
         a, z = kunci(bahan), kunci(ks["bahan"])
         ok = bool(a and z) and (a == z or z in a.split("/"))
@@ -327,7 +367,13 @@ def periksa(sub, ko, cp, ks):
         tambah(_baris(14, OK if ok else BEDA if ada_cp else CEK, cp=c.get("koef", ""), ks=ks["koef"],
                       catatan="" if ok else "Koefisien muai tidak sama."))
 
+    def tak_terbaca(no, peran, ko_, ks_="-"):
+        return _baris(no, CEK, ko_, "-", ks_, f"Nama {peran} di cerapan tidak terbaca. Cek cerapannya.")
+
     def petugas():
+        if not _orang(c["teknisi"]) and all(any(_panggilan(n, t) for t in _orang(ks["teknisi"]))
+                                            for n in _orang(alat["teknisi"])):
+            return tak_terbaca(15, "teknisi", " / ".join(alat["teknisi"]), ks["teknisi"])
         ok = bool(c["teknisi"]) and _orang_sama(_orang(c["teknisi"]), _orang(ks["teknisi"]))
         lengkap = _orang(c["teknisi"]) + _orang(ks["teknisi"])
         ok = ok and all(any(_panggilan(n, t) for t in lengkap) for n in _orang(alat["teknisi"]))
@@ -336,6 +382,8 @@ def periksa(sub, ko, cp, ks):
     dari_cp(15, petugas)
 
     def penyelia():
+        if not _orang(c["penyelia"]):
+            return tak_terbaca(16, "penyelia", alat["penyelia"])
         ok = all(any(_panggilan(n, t) for t in _orang(c["penyelia"])) for n in _orang(alat["penyelia"]))
         ok = ok and bool(_orang(c["penyelia"]))
         return _baris(16, OK if ok else BEDA, alat["penyelia"], c["penyelia"],
@@ -418,7 +466,7 @@ def periksa(sub, ko, cp, ks):
     dari_cp(22, standar)
 
     def metode():
-        pola = (r"R ?111-1|R ?76-1|G ?08|960-12|PK\.W-01|B ?7516|IK\.04-\d\d|cg-19|E ?2488|P-02|904/SPK|"
+        pola = (r"R ?111-1|R ?76-1|G ?08|NPL|960-12|PK\.W-01|B ?7516|IK\.04-\d\d|cg-19|E ?2488|P-02|904/SPK|"
                 r"(?:Nomor|No\.?) ?\d+|\b(?:19|20)\d\d\b")
 
         def inti(v):
