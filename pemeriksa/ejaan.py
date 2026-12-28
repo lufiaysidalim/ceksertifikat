@@ -56,7 +56,7 @@ tabel tahun tajam takaran tamantirto tampak tanaka tangani tanggal tanpa tare ta
 tekanan teknis teknisi telah telp telusuran temperature tengah tenggara tentang tera teramati terang
 terawang terbesar tercapai terdapat terdiri terkecil terkoreksi terlihat termobath termoelektrik
 termometer tersebut tersedia tertelusur tertera tertib terukur test tetesan thermal thermistor
-thermobath thermohygro thermohygrobarometer thermohygrometer thermometer this three thru tidak tiga
+thermobath thermohygro thermohygrobarometer thermohygrometer thermometer thermometers this three thru tidak tiga
 timb timbangan timer timur tinggi tingkat tipe titik toledo tongkat traceability tujuh turun type
 udara ujung ukur ukuran ulang ulangi uncertainty undakan unggah unit untuk upload uptd urutan usaha
 used user utama utara valid value variasi veff verification verifikasi version volume volumetrik

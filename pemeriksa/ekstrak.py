@@ -150,7 +150,7 @@ def baca_sertifikat(f):
 
     pemilik = re.search(r"(?s)\nPemilik\s*:(.*?)\n(?:Berlaku sampai|Sertifikat ini)", p1)
     pemilik = re.sub(r"(?m)^\s*User\b", "", pemilik[1]) if pemilik else ""
-    nama, pisah, alamat = re.sub(r"\n\s*(?=Jln?\b|Jalan )", "\x00", pemilik, count=1).partition("\x00")
+    nama, pisah, alamat = re.sub(r"\n\s*(?=(?:Jln?\b|Jalan |Kantor |Komplek |Kompleks |Gedung |Perumahan |Dusun |Desa ))", "\x00", pemilik, count=1).partition("\x00")
     bahan, _, koef = (isian(r"Bahan / Koefisien Muai"), "", "")
     if bahan:
         bahan, _, koef = re.sub(r"\s*/\s*(?:°|o ?)C$", "", bahan).rpartition("/")

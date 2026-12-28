@@ -104,6 +104,8 @@ def _nominal(s):
         besaran, kali = SATUAN[m[2]]
         return f"{float(m[1]) * kali:.10g}" + {"massa": "g", "volume": "ml", "panjang": "mm"}[besaran]
     s = kunci(s).replace(",", ".").replace(" ", "")
+    # satuan di akhir rentang berlaku untuk kedua angkanya
+    s = re.sub(r"(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(mg|kg|g|ml|l|mm|cm|m)(?![a-z])", r"\1\3-\2\3", s)
     return re.sub(r"(\d+(?:\.\d+)?)(mg|kg|g|ml|l|mm|cm|m)(?![a-z])", dasar, s)
 
 
@@ -145,6 +147,7 @@ def _tulisan_suhu(s):
 def _nama(s):
     """Samakan sebutan alat yang berbeda."""
     s = kunci(re.sub(r" Kelas \w+| Ketelitian.*| daya baca.*", "", s))
+    s = re.sub(r" *(kapasitas *)?[≤≥<>]=? *[\d.,]+ *(kg|g|ml|l)\b.*", "", s)
     s = re.sub(r"tongkat duga silinder (pejal|pipa)", "tongkat ukur", s.replace("thermometer", "termometer"))
     # sebutan di kartu order yang artinya sama dengan nama di cerapan dan sertifikat
     if re.search(r"meter presisi|komparator(?! massa)", s):
@@ -224,6 +227,31 @@ def periksa_cerapan(sub, ko, c):
     return hasil
 
 
+def _huruf(s):
+    """Hanya huruf dan angka, untuk mengenali beda tanda baca."""
+    return re.sub(r"[\W_]", "", kunci(s))
+
+
+def _pisah_alamat(ks, alamat_ko):
+    """Batas pemilik dan alamat di sertifikat keliru terbaca: pisahkan menurut alamat kartu order."""
+    cari = _huruf(alamat_ko)
+    if not cari or _huruf(ks["alamat"]) == cari:
+        return ks
+    kata = f'{ks["pemilik"]} {ks["alamat"]}'.split()
+    for i in range(1, len(kata)):
+        if _huruf(" ".join(kata[i:])) == cari:
+            return {**ks, "pemilik": " ".join(kata[:i]), "alamat": " ".join(kata[i:])}
+    return ks
+
+
+def _seri_tergabung(alat, ks):
+    """Kartu order menulis "model/ seri" di satu isian sehingga nomor serinya terbaca "-"."""
+    seri = _huruf(ks["seri"])
+    if alat["seri"] not in ("-", "") or not seri or _huruf(alat["model"]) != _huruf(ks["model"]) + seri:
+        return alat
+    return {**alat, "model": ks["model"], "seri": ks["seri"]}
+
+
 def periksa(sub, ko, cp, ks):
     """Periksa satu sub order. `cp` atau `ks` boleh None; kartu order wajib ada."""
     order, _, urut = sub.rpartition(".")
@@ -255,8 +283,12 @@ def periksa(sub, ko, cp, ks):
     kelas_ko = re.search(r"Kelas (\w+)", alat["nama"])
     kelas_ko = kelas_ko[1] if kelas_ko else ""
     tambah(_sama(2, ko["tgl_order"], None, ks["tgl_order"], norm=tanggal))
+    ks = _pisah_alamat(ks, ko["alamat"])
     for no, kol in ((3, "pesanan"), (4, "pemilik"), (5, "alamat")):
-        tambah(_sama(no, ko[kol], None, ks[kol]))
+        b = _sama(no, ko[kol], None, ks[kol])
+        if no > 3 and b["status"] == BEDA and _huruf(ko[kol]) == _huruf(ks[kol]):
+            b.update(status=CEK, catatan="Hanya beda tanda baca (koma/titik) atau spasi.")
+        tambah(b)
 
     nama = _sama(6, _nama(alat["nama"]), _nama(c["nama"]) if ada_cp else None, ks["nama"], norm=_nama)
     nama.update(ko=alat["nama"], cp=c.get("nama", "-"))
@@ -294,6 +326,7 @@ def periksa(sub, ko, cp, ks):
         merek.update(status=CEK, catatan="Hanya beda spasi/tanda hubung.")
     tambah(merek)
     anak = "anak timbangan" in _nama(alat["nama"])
+    alat = _seri_tergabung(alat, ks)
     for no, kol in ((9, "model"), (10, "seri")):
         dari_ko = alat[kol]
         b = _sama(no, dari_ko, dcp(kol), ks[kol], norm=lambda v: re.sub(r" ?/ ?", "/", re.sub(r"( ?/ ?-)+$", "", kunci(v))))

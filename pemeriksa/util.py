@@ -10,12 +10,12 @@ BULAN_EN = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct"
 
 def minus(s):
     """Tanda minus/pisah panjang -> tanda hubung biasa."""
-    return (s or "").replace("\u2212", "-").replace("\u2013", "-")
+    return re.sub(r"[\u2010-\u2015\u2212\u2500\u2501\ufe58\ufe63\uff0d]", "-", s or "")
 
 
 def rapi(s):
     """Rapikan spasi, tanda hubung, dan spasi sebelum koma."""
-    s = re.sub(r"\s+", " ", minus(s).replace("—", "-")).strip()
+    s = re.sub(r"\s+", " ", minus(s)).strip()
     return re.sub(r" +([,;])", r"\1", s)
 
 
