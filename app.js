@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.047";
+const VERSI = "b0.048";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -165,11 +165,13 @@ addEventListener("beforeunload", (e) => { if (sibuk) e.preventDefault(); });
 let jamMemuat = null;
 function bukaMemuat() {
   bukaLapis("Mempersiapkan sistem");
+  $("#lapis").classList.add("memuat"); // gambar lingkaran berputar, bukan kaca pembesar
   sibuk = false; // halaman boleh dimuat ulang tanpa ditanya
   jamMemuat = setTimeout(() => { $("#hitung").textContent = "Pertama kali bisa beberapa menit."; }, 15000);
 }
 function tutupMemuat() {
   clearTimeout(jamMemuat);
+  $("#lapis").classList.remove("memuat");
   tutupLapis();
 }
 

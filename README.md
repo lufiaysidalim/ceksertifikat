@@ -68,3 +68,4 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.045: menu tetap di tempat saat digulir (kiri; di HP di atas).
 - v b0.046: di PC, file bisa ditarik dan ditaruh ke kotak unggah.
 - v b0.047: jendela "Mempersiapkan sistem" saat memuat; tombol Choose File tidak terpotong.
+- v b0.048: gambar lingkaran berputar saat pertama memuat.
