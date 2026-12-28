@@ -43,7 +43,9 @@ def kunci_temuan(order, sub, b):
 
 
 def atur(daftar_temuan, aksi):
-    """aksi: 'sembunyi', 'hapus', atau None (tampilkan kembali). Temuan = hasil temuan()/tersembunyi()."""
+    """aksi: 'sembunyi', 'hapus', 'permanen' (hapus permanen), atau None (tampilkan/kembalikan).
+
+    Temuan = hasil temuan()/tersembunyi()/terhapus()."""
     isi = tindakan()
     for t in daftar_temuan:
         if aksi is None:
@@ -77,10 +79,19 @@ def temuan(order, data):
     return [x for x in _temuan_mentah(order, data) if x["kunci"] not in t]
 
 
-def tersembunyi(order, data):
-    """Temuan yang disembunyikan (bisa ditampilkan kembali). Yang dihapus tidak termasuk."""
+def _bertindakan(order, data, aksi):
     t = tindakan()
-    return [x for x in _temuan_mentah(order, data) if t.get(x["kunci"], {}).get("aksi") == "sembunyi"]
+    return [x for x in _temuan_mentah(order, data) if t.get(x["kunci"], {}).get("aksi") == aksi]
+
+
+def tersembunyi(order, data):
+    """Temuan yang disembunyikan (tetap di tabel, abu-abu)."""
+    return _bertindakan(order, data, "sembunyi")
+
+
+def terhapus(order, data):
+    """Temuan yang dihapus tetapi masih bisa dikembalikan. Yang dihapus permanen tidak termasuk."""
+    return _bertindakan(order, data, "hapus")
 
 
 def simpan(order, data, masalah, waktu=None, perbarui=True, kepala=None):

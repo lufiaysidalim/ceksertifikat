@@ -145,6 +145,39 @@ def _jenis_dari_nama(alat, lain):
         and len({_tanpa_jenis(v) for v in [alat["model"], *lain]}) == 1
 
 
+def _sebutan_lain(s):
+    """Meter Presisi / Komparator (= Komparator Sidang), Caliper (= Jangka Sorong)."""
+    s = kunci(s)
+    if re.search(r"meter presisi|komparator(?! ?(sidang|massa))", s):
+        return True
+    return bool(re.search(r"caliper|kaliper", s)) and "jangka sorong" not in s
+
+
+JENIS_ALAT = {"jangka sorong": ("Digital", "Vernier", "Dial"), "stopwatch": ("Digital", "Analog")}
+
+
+def _cek_jenis(b, alat, model):
+    """Model/tipe jangka sorong dan stopwatch harus menyebut jenisnya. Temuannya ragu-ragu (kuning)."""
+    nama = _nama(alat["nama"])
+    boleh = next((v for k, v in JENIS_ALAT.items() if k in nama), None)
+    if not boleh:
+        return
+    jenis = lambda v: {x.capitalize() for x in re.findall(JENIS_TAMPILAN, v or "")}
+    di_ko = jenis(f'{alat["nama"]} {alat["model"]}')
+    ditulis = [jenis(v) for v in model]
+    daftar = ", ".join(boleh[:-1]) + (", atau " if len(boleh) > 2 else " atau ") + boleh[-1]
+    if any(not x or x - set(boleh) for x in ditulis):
+        catatan = f"Model/tipe seharusnya menyebut jenis: {daftar}."
+    elif len({frozenset(x) for x in ditulis + ([di_ko] if di_ko else [])}) > 1:
+        catatan = "Jenis alat (model/tipe) tidak sama antardokumen."
+    else:
+        return
+    if b["status"] == OK:
+        b.update(status=CEK, catatan=catatan)
+    elif b["status"] == CEK:
+        b["catatan"] = f'{b["catatan"]} {catatan}'.strip()
+
+
 def periksa_cerapan(sub, ko, c):
     """Sub order yang hanya punya surat keterangan: paraf, urutan tanggal, dan versi cerapan."""
     if not c or not c.get("jenis"):
@@ -195,6 +228,8 @@ def periksa(sub, ko, cp, ks):
         isi = [_nama(v) for v in (alat["nama"], dcp("nama"), ks["nama"]) if v]
         if all(a in b or b in a for a in isi for b in isi):
             nama.update(status=CEK, catatan="Nama alat ditulis tidak lengkap di salah satu dokumen.")
+    if nama["status"] == OK and any(_sebutan_lain(v) for v in (alat["nama"], dcp("nama"), ks["nama"]) if v):
+        nama.update(status=CEK, catatan="Sebutan nama alat berbeda, dianggap alat yang sama.")
     tambah(nama)
     kelas = ks["kelas"] or c.get("kelas", "") or kelas_ko or ""
     jenis = f"{_nama(ks['nama'])} {kunci(kelas)}"
@@ -220,6 +255,8 @@ def periksa(sub, ko, cp, ks):
                   and len({_tanpa_jenis(v) for v in isi}) == 1):
                 b.update(status=CEK, catatan="Hanya beda keterangan jenis (Digital/Analog/Vernier/Dial). "
                                              "Cocokkan dengan wujud alat.")
+        if no == 9:
+            _cek_jenis(b, alat, [v for v in (dcp("model"), ks["model"]) if v is not None])
         tambah(b)
 
     nom_ko = alat["nominal"]

@@ -90,7 +90,8 @@ def _cari_evaluasi(kode):
 
 
 def _temuan(order, data):
-    return {"tampil": riwayat.temuan(order, data), "sembunyi": riwayat.tersembunyi(order, data)}
+    return {"tampil": riwayat.temuan(order, data), "sembunyi": riwayat.tersembunyi(order, data),
+            "hapus": riwayat.terhapus(order, data)}
 
 
 def evaluasi(kode):
@@ -112,7 +113,7 @@ def _per_order(orders, urut):
     hasil = []
     for order, subs in riwayat.urutkan(list(orders.items()), urut, lambda x: x[0],
                                        lambda x: max(w for _, w in x[1].values())):
-        kumpul = {"tampil": [], "sembunyi": []}
+        kumpul = {"tampil": [], "sembunyi": [], "hapus": []}
         for sub, (baris, _) in sorted(subs.items()):
             for k, v in _temuan(order, {sub: baris}).items():
                 kumpul[k] += v
@@ -133,7 +134,7 @@ def bulanan(bulan, urut):
     orders = _per_order(per_bulan.get(bulan, {}), urut)
     return {"bulan": bulan, "jumlah_order": len(orders),
             "pilihan": [{"kunci": b, "nama": f"{NAMA_BULAN[int(b[5:]) - 1]} {b[:4]}"} for b in pilihan],
-            "order": [o for o in orders if o["tampil"] or o["sembunyi"]]}
+            "order": [o for o in orders if o["tampil"] or o["sembunyi"] or o["hapus"]]}
 
 
 def order_ganda():

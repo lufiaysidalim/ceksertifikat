@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.032";
+const VERSI = "b0.033";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -138,27 +138,68 @@ function simpanBerkas({ nama, data }) {
 const unduh = (teks, op, argumen) => tombol(teks, async () =>
   simpanBerkas(await dengan("Menyiapkan file", () => panggil(op, argumen))));
 
-// ---------------------------------------------------------------- temuan: sembunyikan, hapus, tampilkan
-function kelola(t) {
-  const daftar = (isi, aksi) => {
-    const pilih = isi.map(() => el("input", { type: "checkbox", "aria-label": "pilih" }));
-    const dipilih = () => isi.filter((_, i) => pilih[i].checked);
-    const tombolnya = aksi.map(([teks, nilai, tanya]) => tombol(teks, async () => {
-      if (tanya && !confirm(tanya)) return;
-      const gagal = await dengan("Memperbarui laporan", () => panggil("atur", { temuan: dipilih(), aksi: nilai }));
-      await buka(halamanKini, true);
-      if (gagal.length) $("#isi").prepend(pesan("PDF belum diperbarui: " + gagal.join(", "), "salah"));
-    }, { disabled: true }));
-    pilih.forEach((p) => p.addEventListener("change", () => tombolnya.forEach((b) => { b.disabled = !dipilih().length; })));
-    return [tabel(["Pilih", "Sub order", "Hasil", "Poin", "Catatan"],
-      isi.map((x, i) => [pilih[i], x.sub, IKON[x.status], `${x.no}. ${x.poin}`, x.catatan]),
-      isi.map((x) => x.status)), ...tombolnya];
+// ---------------------------------------------------------------- temuan: sembunyikan, hapus, kembalikan
+async function terapkanAksi(temuan, aksi) {
+  const gagal = await dengan("Memperbarui laporan", () => panggil("atur", { temuan, aksi }));
+  await buka(halamanKini, true);
+  if (gagal.length) $("#isi").prepend(pesan("PDF belum diperbarui: " + gagal.join(", "), "salah"));
+}
+
+// tabel dengan kotak centang dan deretan tombol yang menempel di atas selama tabel digulir.
+// tombolnya: [teks, yang kena (dipilih) => daftar temuan, aksi, pertanyaan (n) => teks]
+function tabelTemuan(isi, tombolnya) {
+  const pilih = isi.map(() => el("input", { type: "checkbox", "aria-label": "pilih" }));
+  const semua = el("input", { type: "checkbox", "aria-label": "pilih semua" });
+  const dipilih = () => isi.filter((_, i) => pilih[i].checked);
+  const terpilih = el("span", { class: "redup" });
+  const deret = tombolnya.map(([teks, kena, aksi, tanya]) => {
+    const b = tombol(teks, async () => {
+      const daftar = kena(dipilih());
+      if (!daftar.length || (tanya && !confirm(tanya(daftar.length)))) return;
+      await terapkanAksi(daftar, aksi);
+    });
+    b.perbarui = () => { b.disabled = !kena(dipilih()).length; };
+    return b;
+  });
+  const perbarui = () => {
+    const n = dipilih().length;
+    terpilih.textContent = n ? `${n} dipilih` : "";
+    semua.checked = n === isi.length;
+    semua.indeterminate = n > 0 && n < isi.length;
+    deret.forEach((b) => b.perbarui());
   };
+  pilih.forEach((p) => p.addEventListener("change", perbarui));
+  semua.addEventListener("change", () => { pilih.forEach((p) => { p.checked = semua.checked; }); perbarui(); });
+  perbarui();
+  const t = tabel([semua, "Sub order", "Hasil", "Poin", "Catatan"],
+    isi.map((x, i) => [pilih[i], x.sub, IKON[x.status], `${x.no}. ${x.poin}`, x.catatan]),
+    isi.map((x) => (x.disembunyikan ? "sembunyi" : x.status)));
+  return el("div", {}, el("div", { class: "alat-temuan" }, deret, terpilih), t);
+}
+
+// id: pengenal agar kotak "telah dihapus" tetap terbuka setelah halaman digambar ulang
+function kelola(t, id) {
+  const urutan = (a, b) => a.order.localeCompare(b.order) || a.sub.localeCompare(b.sub) || a.no - b.no;
+  const isi = [...t.tampil, ...t.sembunyi.map((x) => ({ ...x, disembunyikan: true }))].sort(urutan);
+  const tampil = (d) => d.filter((x) => !x.disembunyikan);
+  const ragu = (d) => d.filter((x) => x.status === "CEK");
   return el("div", {},
-    t.tampil.length ? daftar(t.tampil, [["Sembunyikan yang dicentang", "sembunyi"],
-      ["Hapus yang dicentang", "hapus", "Hapus permanen temuan yang dicentang?"]]) : pesan("Tidak ada temuan yang tampil.", "baik"),
-    t.sembunyi.length ? el("details", {}, el("summary", {}, `Yang disembunyikan (${t.sembunyi.length})`),
-      daftar(t.sembunyi, [["Tampilkan kembali yang dicentang", null]])) : null);
+    isi.length ? tabelTemuan(isi, [
+      ["Sembunyikan yang dipilih", tampil, "sembunyi"],
+      ["Tampilkan yang dipilih", (d) => d.filter((x) => x.disembunyikan), null],
+      ["Hapus yang dipilih", (d) => d, "hapus"],
+      ["Sembunyikan semua ragu-ragu", () => ragu(tampil(isi)), "sembunyi",
+        (n) => `Sembunyikan ${n} temuan ragu-ragu (kuning)?`],
+      ["Hapus semua ragu-ragu", () => ragu(isi), "hapus",
+        (n) => `Hapus ${n} temuan ragu-ragu (kuning)?\n\nMasih bisa dikembalikan dari "Yang telah dihapus".`],
+    ]) : pesan("Tidak ada temuan yang tampil.", "baik"),
+    t.hapus.length ? el("details", { class: "terhapus", "data-kunci": `hapus-${id}` },
+      el("summary", {}, `Yang telah dihapus (${t.hapus.length})`),
+      tabelTemuan([...t.hapus].sort(urutan), [
+        ["Kembalikan yang dipilih", (d) => d, null],
+        ["Hapus permanen", (d) => d, "permanen",
+          (n) => `Hapus permanen ${n} temuan?\n\nTidak bisa dikembalikan lagi.`],
+      ])) : null);
 }
 
 // ---------------------------------------------------------------- halaman
@@ -234,7 +275,7 @@ async function hasil() {
       h.sub.map((s) => [s.sub, n(s, "OK"), n(s, "BEDA"), n(s, "CEK"), n(s, "NA"), n(s, "MANUAL")])),
     h.masalah.map((m) => pesan(m)),
     unduh("Unduh laporan PDF", "pdf", { jenis: "evaluasi", kunci: hasilKode }),
-    el("details", {}, el("summary", {}, "Sembunyikan / hapus temuan"), kelola(h)),
+    el("details", { "data-kunci": "kelola-baru" }, el("summary", {}, "Sembunyikan / hapus temuan"), kelola(h, "baru")),
     h.sub.map((s) => el("details", { open: s.jumlah.BEDA > 0 },
       el("summary", {}, `${s.sub}  |  ❌ ${s.jumlah.BEDA}  ⚠️ ${s.jumlah.CEK}`),
       tabelPeriksa(s.baris)))];
@@ -265,7 +306,7 @@ const HALAMAN = {
       semua.map((r) => el("div", { class: "baris-riwayat" },
         el("details", { "data-kunci": r.kode },
           el("summary", {}, `${r.order}  |  ${r.waktu}  |  ${r.sub.length} alat`),
-          el("p", {}, `${jumlah(r.tampil)}  ·  Sub order: ${r.sub.join(", ")}`), kelola(r),
+          el("p", {}, `${jumlah(r.tampil)}  ·  Sub order: ${r.sub.join(", ")}`), kelola(r, r.kode),
           unduh("Unduh laporan PDF", "pdf", { jenis: "evaluasi", kunci: r.kode })),
         tombol("Hapus", async () => {
           if (!confirm(`Hapus evaluasi ${r.order} (${r.waktu}, ${r.sub.length} alat)?\n\n` +
@@ -280,14 +321,14 @@ const HALAMAN = {
     const status = { "Semua": ["BEDA", "CEK"], "Hanya ❌": ["BEDA"], "Hanya ⚠️": ["CEK"] }[pilihan.saring];
     const saring = (t) => t.filter((x) => status.includes(x.status));
     const orders = (await panggil("daftar_order", { urut: urut() })).filter((o) => o.order.includes(pilihan.cari))
-      .map((o) => ({ ...o, tampil: saring(o.tampil), sembunyi: saring(o.sembunyi) }))
-      .filter((o) => pilihan.saring === "Semua" || o.tampil.length || o.sembunyi.length);
+      .map((o) => ({ ...o, tampil: saring(o.tampil), sembunyi: saring(o.sembunyi), hapus: saring(o.hapus) }))
+      .filter((o) => pilihan.saring === "Semua" || o.tampil.length || o.sembunyi.length || o.hapus.length);
     return [el("h2", {}, "Daftar Order"),
       el("div", { class: "redup" }, "Hasil terbaru tiap sub order. Hanya ❌ dan ⚠️ yang dirinci."),
       kendali(true, true), orders.length ? null : pesan("Belum ada order."),
       orders.map((o) => el("details", { "data-kunci": o.order },
         el("summary", {}, `${o.order}  |  ${o.alat} alat  |  terakhir ${o.waktu}`),
-        el("p", {}, jumlah(o.tampil)), kelola(o),
+        el("p", {}, jumlah(o.tampil)), kelola(o, o.order),
         unduh("Unduh laporan order (PDF)", "pdf", { jenis: "order", kunci: o.order }))),
       orders.length ? [unduh("Unduh rekap semua order (PDF)", "pdf", { jenis: "rekap" }),
         unduh("Unduh CSV (Excel)", "csv_temuan", { jenis: "order" })] : null];
@@ -304,7 +345,7 @@ const HALAMAN = {
         b.pilihan.map((p) => el("option", { value: p.kunci, selected: p.kunci === b.bulan }, p.nama))),
       kendali(false),
       b.order.map((o) => el("details", { "data-kunci": o.order },
-        el("summary", {}, `${o.order}  |  terakhir ${o.waktu}`), el("p", {}, jumlah(o.tampil)), kelola(o))),
+        el("summary", {}, `${o.order}  |  terakhir ${o.waktu}`), el("p", {}, jumlah(o.tampil)), kelola(o, o.order))),
       el("p", {}, `${b.jumlah_order} order dievaluasi, ${bermasalah} masih ada temuan atau ragu-ragu.`),
       unduh("Unduh laporan bulanan (PDF)", "pdf", { jenis: "bulan", kunci: b.bulan }),
       unduh("Unduh CSV (Excel)", "csv_temuan", { jenis: "bulan", kunci: b.bulan })];
@@ -404,7 +445,7 @@ const HALAMAN = {
       el("li", {}, "Buka Evaluasi Baru, isi nomor order, pilih kartu order, cerapan, konsep sertifikat, dan (bila ada) surat keterangan."),
       el("li", {}, "Klik Proses. Hasil otomatis masuk Riwayat Evaluasi."),
       el("li", {}, "Di Riwayat, Gabung order sama menyatukan pemeriksaan bernomor order sama; per sub order dipakai yang terbaru."),
-      el("li", {}, "Temuan yang ternyata benar: centang lalu Sembunyikan (bisa ditampilkan lagi) atau Hapus (permanen). Berlaku di semua menu."),
+      el("li", {}, "Temuan yang ternyata benar: centang lalu Sembunyikan (jadi abu-abu) atau Hapus (pindah ke Yang telah dihapus, bisa dikembalikan atau dihapus permanen). Berlaku di semua menu."),
       el("li", {}, "Nama file harus memuat nomor sub order, contoh 26.001-01.01.pdf.")),
       el("p", {}, "Cetak KUHPV: satu halaman per sub order yang sudah diperiksa. Temuan yang disembunyikan atau dihapus tidak ikut."),
       el("p", {}, "✅ sesuai, ❌ tidak cocok, ⚠️ ragu-ragu (periksa manual), ➖ tidak berlaku, ☑️ sudah dicek manual."),

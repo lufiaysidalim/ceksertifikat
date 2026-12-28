@@ -14,3 +14,22 @@ def test_digital_dari_nama_alat():
     assert aturan._jenis_dari_nama(a, ["Digital", "Digital"])
     assert not aturan._jenis_dari_nama(a, ["Vernier", "Vernier"])
     assert not aturan._jenis_dari_nama(a, ["Digital / X1", "Digital / X1"])
+
+
+def test_jenis_model_kuning():
+    def cek(nama, model, status="OK"):
+        b = {"status": status, "catatan": ""}
+        aturan._cek_jenis(b, {"nama": nama, "model": "-"}, model)
+        return b["status"]
+    assert cek("Jangka Sorong", ["Vernier", "Vernier"]) == "OK"
+    assert cek("Jangka Sorong", ["Digital / -", "- / -"]) == "CEK"
+    assert cek("Stopwatch", ["Vernier"]) == "CEK"
+    assert cek("Caliper Digital", ["Dial", "Dial"]) == "CEK"
+    assert cek("Stopwatch", ["- / -"], "BEDA") == "BEDA"
+    assert cek("Timbangan", ["-"]) == "OK"
+
+
+def test_sebutan_lain():
+    assert aturan._sebutan_lain("Meter Presisi") and aturan._sebutan_lain("Caliper Digital")
+    assert not aturan._sebutan_lain("Komparator Sidang")
+    assert not aturan._sebutan_lain("JANGKA SORONG (CALIPER)")

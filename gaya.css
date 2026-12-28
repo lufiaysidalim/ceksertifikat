@@ -65,3 +65,14 @@ table.periksa table.uji td { background: #fff; }
 .jenis-uji { font-weight: 600; margin: 4px 0 2px; }
 h3 { margin: 18px 0 0; font-size: 16px; }
 label.pilih input { width: auto; }
+/* temuan: tombol menempel di bawah judul kotak selama tabelnya digulir */
+.alat-temuan { position: sticky; top: 33px; z-index: 1; background: #fff; padding: 0 0 8px; display: flex;
+  flex-wrap: wrap; align-items: center; column-gap: 8px; border-bottom: 1px solid #d5dae2; }
+.alat-temuan button.tombol { margin: 8px 0 0; }
+.alat-temuan .redup { margin-top: 8px; }
+.terhapus .alat-temuan { top: 67px; }
+tr.sembunyi td, table.periksa tr.MANUAL td { background: #e6e8eb; color: #6b7280; }
+tr.sembunyi td:nth-child(3) { filter: grayscale(1); }
+@media (max-width: 720px) { .alat-temuan button.tombol { font-size: 12px; padding: 5px 8px; } }
+/* HP: judul kotak satu baris, supaya tidak menutupi tombol yang menempel */
+@media (max-width: 720px) { details > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }

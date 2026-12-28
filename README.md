@@ -53,3 +53,4 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.030: menu "Poin Pemeriksaan" (isian teks resmi Metode dihapus), "Daftar Order", "Daftar Alat".
 - v b0.031: menu "Cetak KUHPV" (satu halaman per sub order, mengikuti temuan yang masih tampil).
 - v b0.032: padanan nama alat (meter presisi/komparator, caliper digital); perbaikan baca eksentrisitas, paraf bidur dan bejana, nomor seri bejana.
+- v b0.033: temuan tersembunyi jadi abu-abu, "Yang telah dihapus" dengan Kembalikan dan Hapus permanen, tombol menempel di atas tabel; sebutan dan jenis alat jadi ragu-ragu.
