@@ -114,3 +114,15 @@ dialog#tanya::backdrop { background: rgba(80,80,80,.55); }
 dialog#tanya p { margin: 0 0 8px; white-space: pre-line; }
 dialog#tanya .jawab { display: flex; justify-content: flex-end; gap: 8px; }
 dialog#tanya button.tombol { margin: 10px 0 0; min-width: 84px; }
+/* area tarik dan taruh file: hanya tampil sebagai kotak besar di PC (layar lebar dengan tetikus) */
+.taruh .petunjuk { display: none; }
+.taruh .terpilih { font-size: 12px; color: #24466e; overflow-wrap: anywhere; max-height: 72px; overflow-y: auto; }
+@media (min-width: 721px) and (pointer: fine) {
+  .taruh { display: flex; flex-wrap: wrap; align-items: center; align-content: center; column-gap: 12px;
+    max-width: 640px; min-height: 64px; padding: 8px 12px; border: 1px dashed #9aa8bb; border-radius: 8px;
+    background: #fafbfc; }
+  .taruh input[type=file] { width: auto; max-width: 100%; padding: 0; border: 0; background: none; }
+  .taruh .petunjuk { display: inline; font-size: 13px; color: #777; }
+  .taruh .terpilih { flex-basis: 100%; }
+  .taruh.di-atas { border: 2px solid #24466e; background: #dbe5f1; padding: 7px 11px; }
+}

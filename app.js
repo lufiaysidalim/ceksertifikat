@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.045";
+const VERSI = "b0.046";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -339,6 +339,53 @@ function kelola(t, id) {
       ])) : null);
 }
 
+// ---------------------------------------------------------------- area tarik dan taruh file (PC)
+// bungkus input file: bisa ditaruhi file, dan nama file yang terpilih dicantumkan
+function areaTaruh(input) {
+  const banyak = input.multiple;
+  const akhiran = input.accept.split(",")[0];  // ".pdf" atau ".json"
+  const daftar = el("div", { class: "terpilih" });
+  const area = el("div", { class: "taruh" }, input,
+    el("span", { class: "petunjuk" }, `atau tarik file ${akhiran.slice(1).toUpperCase()} ke kotak ini`), daftar);
+  const tulis = () => {
+    daftar.textContent = [...input.files].map((f) => f.name).join(", ");
+  };
+  input.addEventListener("change", tulis);
+  area.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    area.classList.add("di-atas");
+  });
+  area.addEventListener("dragleave", (e) => { if (!area.contains(e.relatedTarget)) area.classList.remove("di-atas"); });
+  area.addEventListener("drop", (e) => {
+    if (!e.dataTransfer.types.includes("Files")) return;
+    e.preventDefault();
+    area.classList.remove("di-atas");
+    const semua = [...e.dataTransfer.files];
+    const cocok = semua.filter((f) => f.name.toLowerCase().endsWith(akhiran));
+    if (cocok.length < semua.length) notif(`Hanya file ${akhiran} yang dipakai, ${semua.length - cocok.length} file dilewati.`, "salah");
+    if (!cocok.length) return;
+    if (!banyak && cocok.length > 1) notif(`Kotak ini hanya untuk 1 file. Yang dipakai: ${cocok[0].name}`, "salah");
+    // kotak banyak file: taruhan berikutnya menambah, file yang sama tidak digandakan
+    const kunci = (f) => `${f.name}|${f.size}`;
+    const baru = banyak ? [...new Map([...input.files, ...cocok].map((f) => [kunci(f), f])).values()] : [cocok[0]];
+    const dt = new DataTransfer();
+    baru.forEach((f) => dt.items.add(f));
+    input.files = dt.files;
+    tulis();
+  });
+  return area;
+}
+// file yang meleset dari kotak tidak boleh membuat browser membuka PDF dan meninggalkan aplikasi
+for (const jenis of ["dragover", "drop"]) {
+  addEventListener(jenis, (e) => {
+    if (!e.dataTransfer.types.includes("Files") || e.defaultPrevented) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  });
+}
+
 // ---------------------------------------------------------------- halaman
 const pilihan = { urut: null, cari: "", saring: "Semua", bulan: "", order: "",
   terbuka: new Set(), rinci: new Set() };
@@ -360,7 +407,7 @@ const urut = () => pilihan.urut || info.urutan[0];
 let formulir = null; // dipertahankan agar file terpilih tidak hilang saat pindah menu
 function buatFormulir() {
   const berkas = (id, teks, banyak) => [el("label", { for: id }, teks),
-    el("input", { type: "file", id, accept: ".pdf,application/pdf", multiple: banyak })];
+    areaTaruh(el("input", { type: "file", id, accept: ".pdf,application/pdf", multiple: banyak }))];
   const f = el("form", { onsubmit: (e) => e.preventDefault() },
     el("label", { for: "order" }, "Nomor order"),
     el("input", { type: "text", id: "order", placeholder: "contoh: 27.001-01", maxlength: 10, autocapitalize: "characters" }),
@@ -604,7 +651,7 @@ const HALAMAN = {
         "Simpan di flashdisk atau drive kantor, jangan diunggah ke GitHub."),
       el("div", {}, unduh("Cadangkan data", "cadangkan", {})),
       el("h3", {}, "Pulihkan data"),
-      el("label", { for: "cadangan" }, "File cadangan (.json)"), berkasCadangan,
+      el("label", { for: "cadangan" }, "File cadangan (.json)"), areaTaruh(berkasCadangan),
       el("label", { class: "pilih" }, ganti, " Ganti seluruh data sekarang (bila tidak dicentang, data digabung)"),
       el("div", {}, tombol("Pulihkan data", async () => {
         const file = berkasCadangan.files[0];
@@ -635,7 +682,7 @@ const HALAMAN = {
 
   async "Panduan"() {
     return [el("h2", {}, "Panduan"), el("ol", {},
-      el("li", {}, "Buka Evaluasi Baru, isi nomor order, pilih kartu order, cerapan, konsep sertifikat, dan (bila ada) surat keterangan."),
+      el("li", {}, "Buka Evaluasi Baru, isi nomor order, pilih (di PC bisa juga ditarik ke kotaknya) kartu order, cerapan, konsep sertifikat, dan (bila ada) surat keterangan."),
       el("li", {}, "Klik Proses. Hasil otomatis masuk Riwayat Evaluasi."),
       el("li", {}, "Ikon panah kiri/kanan kembali ke simpanan sebelumnya atau setelahnya (sampai 50 langkah per order)."),
       el("li", {}, "Kembalikan awal membatalkan semua ubahan manual order itu. Cadangkan dan Pulihkan data ada di menu Penyimpanan."),
