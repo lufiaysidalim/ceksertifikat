@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.049";
+const VERSI = "b0.050";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -22,7 +22,7 @@ worker.onmessage = async ({ data }) => {
   else if (data.siap) {
     info = await panggil("info");
     siap = true;
-    tutupMemuat(true);
+    tutupMemuat();
     if (info.versi !== `v ${VERSI}`) {  // sebagian file di GitHub masih versi lama
       status.hidden = false;
       status.className = "pesan salah";
@@ -165,20 +165,12 @@ addEventListener("beforeunload", (e) => { if (sibuk) e.preventDefault(); });
 let jamMemuat = null;
 function bukaMemuat() {
   bukaLapis("Mempersiapkan sistem");
-  $("#lapis").classList.add("memuat"); // gambar lingkaran berputar, bukan kaca pembesar
   sibuk = false; // halaman boleh dimuat ulang tanpa ditanya
   jamMemuat = setTimeout(() => { $("#hitung").textContent = "Pertama kali bisa beberapa menit."; }, 15000);
 }
-// berhasil: lingkaran berubah menjadi kertas dan kaca pembesar dulu, baru jendela ditutup
-function tutupMemuat(berhasil = false) {
+function tutupMemuat() {
   clearTimeout(jamMemuat);
-  const tutup = () => { $("#lapis").classList.remove("memuat", "siap"); tutupLapis(); };
-  if (!berhasil) return tutup();
-  clearInterval(jam);
-  $("#lapis").classList.add("siap");
-  $("#judul").textContent = "Sistem siap";
-  $("#hitung").textContent = "";
-  setTimeout(tutup, 1600);
+  tutupLapis();
 }
 
 const JUDUL = { "kartu order": "Membaca Kartu Order", cerapan: "Membaca Cerapan", sertifikat: "Membaca Sertifikat",

@@ -130,14 +130,10 @@ dialog#tanya button.tombol { margin: 10px 0 0; min-width: 84px; }
 input[type=file]::file-selector-button { font: inherit; font-size: 13px; line-height: 1.4; padding: 5px 14px;
   margin-right: 10px; border: 1px solid #9aa8bb; border-radius: 8px; background: #fff; cursor: pointer; }
 input[type=file]::file-selector-button:hover { background: #dbe5f1; }
-/* lingkaran berputar saat pertama memuat, lalu berubah menjadi kertas dan kaca pembesar */
-#kotak svg.putar { display: none; width: 96px; height: 96px; animation: putar 1.2s steps(16) infinite; }
-.memuat #gambar { display: grid; place-items: center; height: 140px; }
-.memuat #gambar svg { grid-area: 1 / 1; }
-.memuat #kotak svg.putar { display: block; transition: opacity .5s, scale .7s; }
-.memuat #gambar svg:not(.putar) { opacity: 0; scale: .3; rotate: -120deg;
-  transition: opacity .6s .2s, scale .7s .2s cubic-bezier(.3, 1.5, .6, 1), rotate .7s .2s; }
-.memuat.siap #gambar svg:not(.putar) { opacity: 1; scale: 1; rotate: 0deg; }
-.memuat.siap #kotak svg.putar { opacity: 0; scale: .2; }
-.memuat.siap .redup { visibility: hidden; }
-@keyframes putar { to { transform: rotate(-360deg); } }
+/* semua pop-up proses satu ukuran: gambar tetap di tempatnya, hanya tulisannya yang berganti */
+#kotak { height: 280px; display: flex; flex-direction: column; align-items: center; overflow: hidden; }
+#kotak svg { flex: none; }
+#judul, #hitung, #kotak .redup { width: 100%; flex: none; }
+#judul { height: 28px; line-height: 28px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hitung { height: 44px; line-height: 22px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+#kotak .redup { height: 20px; line-height: 20px; margin-top: 2px; }

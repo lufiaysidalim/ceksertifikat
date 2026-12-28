@@ -70,3 +70,4 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.047: jendela "Mempersiapkan sistem" saat memuat; tombol Choose File tidak terpotong.
 - v b0.048: gambar lingkaran berputar saat pertama memuat.
 - v b0.049: warna lingkaran memuat biru tua ke abu-abu; berubah menjadi kaca pembesar saat sistem siap.
+- v b0.050: semua pop-up proses memakai kaca pembesar dan berukuran sama.
