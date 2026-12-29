@@ -215,13 +215,13 @@ def banding_neraca(cp, ks):
 # ------------------------------------------------------------- anak timbangan bidur
 def baca_bidur(hal, tabel, teks):
     hasil = [(int(s), _no(m)) for s, m in re.findall(
-        r"(?<![\d.])(\d{1,3}) \d{4,5}\.\d+ (\d{4,5}\.\d+) (?:PASS|FAIL)", teks)]
+        r"(?<![\d.,])(\d{1,4}) \d{4,5}[.,]\d+ (\d{4,5}[.,]\d+) (?:PASS|FAIL)", teks)]
     standar = _cari(r"AT Standar (Kelas .*?\))", teks)
     massa = angka(_cari(r"Massa Nominal (\d+) g", teks))
-    u = _cari(r"± (\d+\.\d+)", teks)
+    u = _cari(r"± (\d+[.,]\d+)", teks)
     ganda = sorted({s for s, _ in hasil if sum(x == s for x, _ in hasil) > 1})
     # "No. Seri 1-50": nomor dalam rentang yang tidak muncul di tabel
-    rentang = re.search(r"No\. Seri (\d+) ?- ?(\d+)", teks)
+    rentang = re.search(r"No\. Seri (\d+)\s*-\s*(\d+)", teks)
     ada = {s for s, _ in hasil}
     hilang = [n for n in range(int(rentang[1]), int(rentang[2]) + 1) if n not in ada] \
         if rentang and ada else []

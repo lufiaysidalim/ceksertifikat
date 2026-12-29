@@ -5,7 +5,7 @@ import re
 from . import riwayat
 from .util import SUB as POLA_SUB, ORDER as POLA_ORDER
 from . import surat
-from .aturan import BEDA, nomor_ganda, periksa, periksa_cerapan, validasi_ulang
+from .aturan import BEDA, nomor_ganda, periksa, periksa_cerapan, tandai_asal, validasi_ulang
 from .ekstrak import baca_cerapan, baca_kartu_order, baca_sertifikat, baca_ulang
 
 
@@ -130,6 +130,7 @@ def langkah(order, file_ko, files_cp, files_ks, files_sk=()):
             masalah.append(f"{sub}: {apa} gagal dibaca ulang ({type(e).__name__}). Cek manual.")
     for sub in data:
         validasi_ulang(data[sub], dokumen["cp"].get(sub), teks.get(sub))
+    tandai_asal(data)
     belum = [f"{ko['order']}.{n:02d}" for n in ko["alat"] if f"{ko['order']}.{n:02d}" not in data]
     if belum:
         masalah.append("Belum diperiksa (file tidak diunggah/gagal): " + ", ".join(belum))

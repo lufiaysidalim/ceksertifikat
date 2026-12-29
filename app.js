@@ -1,7 +1,10 @@
 "use strict";
-const VERSI = "b0.059";
+const VERSI = "b0.060";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
+// temuan merah yang salahnya di kartu order, cerapan, atau surat keterangan diberi tanda oranye
+const rupa = (x) => (x.status === "BEDA" && x.asal === "lain" ? "LAIN" : x.status);
+const tandaHasil = (x) => (rupa(x) === "LAIN" ? el("span", { class: "silang-lain", title: "Kartu order / cerapan / surat keterangan" }, "✖\uFE0E") : IKON[x.status]);
 
 // ---------------------------------------------------------------- hubungan dengan Python
 const worker = new Worker(`./worker.js?v=${VERSI}`, { type: "module" });
@@ -61,7 +64,7 @@ const tabel = (kepala, baris, kelas = []) => el("div", { class: "gulung" }, el("
   baris.map((b, i) => el("tr", { class: kelas[i] }, b.map((s) => el("td", {}, s))))));
 // stabilo: kuning = ragu-ragu, merah = tidak sesuai
 const sorot = (b, k) => b.sorot?.[k]
-  ? b.sorot[k].map(([teks, kena]) => (kena ? el("mark", { class: b.status }, teks) : teks)) : String(b[k]);
+  ? b.sorot[k].map(([teks, kena]) => (kena ? el("mark", { class: rupa(b) }, teks) : teks)) : String(b[k]);
 const tabelUji = (kelompok) => (kelompok.length ? kelompok.flatMap(([nama, kepala, baris]) => [
   nama ? el("div", { class: "jenis-uji" }, nama) : null,
   el("table", { class: "uji" }, el("tr", {}, kepala.map((k) => el("th", {}, k))),
@@ -79,7 +82,7 @@ function tabelPeriksa(baris, temuan = []) {
       if ((b.no === 25 || b.no === 43) && punyaTabel(b.no)) {  // kedua baris digabung, berisi tabel hasil
         sel = [b.sisi_cp, b.sisi_ks].map((k) => el("td", { class: "hasil-uji", rowSpan: baris.some((x) => x.no === b.no + 1) ? 2 : 1 }, ...[tabelUji(k)].flat().filter(Boolean)));
       } else sel = gabungan(b.no) ? [] : [el("td", {}, sorot(b, "cp")), el("td", {}, sorot(b, "ks"))];
-      return el("tr", { class: b.status }, el("td", {}, String(b.no)), el("td", {}, b.poin), el("td", {}, IKON[b.status]),
+      return el("tr", { class: rupa(b) }, el("td", {}, String(b.no)), el("td", {}, b.poin), el("td", {}, tandaHasil(b)),
         // ubah catatan hanya lewat tabel "Sembunyikan / hapus temuan"; di sini ikut berubah
         el("td", { class: "catatan", ...(b.kunci ? { "data-catatan": b.kunci } : {}) }, b.catatan),
         el("td", {}, sorot(b, "ko")), ...sel);
@@ -180,7 +183,7 @@ const JUDUL = { "kartu order": "Analisa Data Kartu Order", cerapan: "Analisa Dat
 function tampilTahap(r) {
   let hitung = "";
   if (r.tahap === "validasi ulang") hitung = r.dari
-    ? `${r.ke} dari ${r.dari} dokumen`
+    ? `${r.ke} dari ${r.dari} dokumen · sub order ${r.sub}`
     : "Tidak ada temuan merah yang perlu divalidasi ulang";
   else if (r.tahap === "validasi") hitung = `${r.ke} dari ${r.dari} sub order · ${r.sub}`;
   else if (r.tahap === "kartu order") hitung = `order ${r.sub}`;
@@ -284,8 +287,8 @@ function tabelTemuan(isi, tombolnya, bisaUbah = false, atas = null) {
   semua.addEventListener("change", () => { pilih.forEach((p) => { p.checked = semua.checked; }); perbarui(); });
   perbarui();
   const t = tabel([semua, "Sub order", "Hasil", "Poin", "Catatan"],
-    isi.map((x, i) => [pilih[i], x.sub, IKON[x.status], `${x.no}. ${x.poin}`, bisaUbah ? selCatatan(x) : x.catatan]),
-    isi.map((x) => (x.disembunyikan ? "sembunyi" : x.status)));
+    isi.map((x, i) => [pilih[i], x.sub, tandaHasil(x), `${x.no}. ${x.poin}`, bisaUbah ? selCatatan(x) : x.catatan]),
+    isi.map((x) => (x.disembunyikan ? "sembunyi" : rupa(x))));
   return el("div", {}, el("div", { class: "alat-temuan" }, atas, deret, terpilih), t);
 }
 
@@ -428,7 +431,8 @@ function buatFormulir() {
     areaTaruh(el("input", { type: "file", id, accept: ".pdf,application/pdf", multiple: banyak }))];
   const f = el("form", { onsubmit: (e) => e.preventDefault() },
     el("label", { for: "order" }, "Nomor order"),
-    el("input", { type: "text", id: "order", placeholder: "contoh: 27.001-01", maxlength: 10, autocapitalize: "characters" }),
+    el("input", { type: "text", id: "order", placeholder: "contoh: 27.001-01", maxlength: 10, autocapitalize: "characters",
+    autocomplete: "off", name: `order-${Date.now()}`, spellcheck: "false" }),
     berkas("ko", "Kartu order (1 PDF, wajib)", false),
     berkas("cp", "Cerapan pengujian (boleh banyak sekaligus)", true),
     berkas("ks", "Konsep sertifikat (boleh banyak sekaligus)", true),
@@ -718,7 +722,7 @@ const HALAMAN = {
       el("li", {}, "Temuan yang ternyata benar: centang lalu Sembunyikan (jadi abu-abu) atau Hapus (pindah ke Temuan yang dihapus, bisa dikembalikan atau dihapus permanen). Berlaku di semua menu."),
       el("li", {}, "Nama file harus memuat nomor sub order, contoh 26.001-01.01.pdf.")),
       el("p", {}, "Cetak KUHPV: satu halaman per sub order yang sudah diperiksa. Temuan yang disembunyikan atau dihapus tidak ikut."),
-      el("p", {}, "✅ sesuai, ❌ tidak cocok, ⚠️ ragu-ragu (periksa manual), ➖ tidak berlaku, ☑️ sudah dicek manual."),
+      el("p", {}, "✅ sesuai, ❌ tidak cocok pada sertifikat (merah), ✖\uFE0E oranye tidak cocok pada kartu order / cerapan / surat keterangan, ⚠️ ragu-ragu (periksa manual), ➖ tidak berlaku, ☑️ sudah dicek manual. Dalam hitungan ❌, merah dan oranye dijumlahkan."),
       el("p", { class: "redup" }, "Paraf hanya diperiksa ada atau tidaknya. PDF hasil scan tidak bisa diperiksa. Dokumen diproses di perangkat ini dan tidak dikirim ke server.")];
   },
 };

@@ -245,7 +245,8 @@ def _temuan_mentah(order, data):
             if b["status"] in TEMUAN:
                 kunci = kunci_temuan(order, sub, b)
                 yield _dengan_catatan({"order": order, "sub": sub, "no": b["no"], "poin": b["poin"],
-                                       "status": b["status"], "catatan": b["catatan"], "kunci": kunci}, kunci, ubahan)
+                                       "status": b["status"], "asal": b.get("asal", ""),
+                                       "catatan": b["catatan"], "kunci": kunci}, kunci, ubahan)
 
 
 def temuan(order, data):

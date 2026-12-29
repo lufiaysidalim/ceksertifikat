@@ -19,12 +19,18 @@ def gambar_tanda(status):
         d.add(PolyLine([1, 5, 4, 2, 11, 9], strokeColor=colors.HexColor("#1a7f37"), strokeWidth=2))
     else:
         for titik in ([2, 1, 10, 9], [2, 9, 10, 1]):
-            d.add(PolyLine(titik, strokeColor=colors.HexColor("#c62828"), strokeWidth=2))
+            d.add(PolyLine(titik, strokeColor=colors.HexColor("#e8710a" if status == "LAIN" else "#c62828"), strokeWidth=2))
     return d
 
 
-STABILO = {"BEDA": "#ff9d96", "CEK": "#ffe45c"}
-WARNA_LATAR = {"BEDA": colors.HexColor("#fdecea"), "CEK": colors.HexColor("#fff6d6")}
+STABILO = {"BEDA": "#ff9d96", "LAIN": "#ffb45c", "CEK": "#ffe45c"}
+WARNA_LATAR = {"BEDA": colors.HexColor("#fdecea"), "LAIN": colors.HexColor("#ffe7cc"),
+               "CEK": colors.HexColor("#fff6d6")}
+
+
+def rupa(b):
+    """Status untuk penanda: temuan merah di luar sertifikat berwarna oranye."""
+    return "LAIN" if b["status"] == "BEDA" and b.get("asal") == "lain" else b["status"]
 
 
 def hitung(baris):
@@ -37,7 +43,7 @@ def buat_pdf(order, data, masalah, waktu=None):
     p = lambda s: Paragraph(escape(str(s)).replace("\n", "<br/>"), kecil)
 
     def tanda(status):
-        if status in ("OK", "BEDA", "MANUAL"):
+        if status in ("OK", "BEDA", "LAIN", "MANUAL"):
             return gambar_tanda(status)
         return p({"CEK": "CEK", "NA": "-"}[status])
 
@@ -106,8 +112,8 @@ def buat_pdf(order, data, masalah, waktu=None):
     isi.append(Paragraph("Daftar temuan", gaya["Heading2"]))
     if temuan:
         rows = [[p(x) for x in ("Sub order", "Poin", "", "Catatan")]]
-        rows += [[p(sub), p(f"{b['no']}. {b['poin']}"), tanda(b["status"]), p(b["catatan"])] for sub, b in temuan]
-        isi.append(tabel(rows, (30, 45, 12, 180), [b["status"] for _, b in temuan]))
+        rows += [[p(sub), p(f"{b['no']}. {b['poin']}"), tanda(rupa(b)), p(b["catatan"])] for sub, b in temuan]
+        isi.append(tabel(rows, (30, 45, 12, 180), [rupa(b) for _, b in temuan]))
     else:
         isi.append(p("Tidak ada temuan."))
     for m in masalah:
@@ -126,7 +132,7 @@ def buat_pdf(order, data, masalah, waktu=None):
 
         gabung, data_uji = [], None
         for b in siapkan(baris):
-            sel = {k: stabilo(b["sorot"][k], b["status"]) if k in b.get("sorot", {}) else ringkas_teks(b, b[k])
+            sel = {k: stabilo(b["sorot"][k], rupa(b)) if k in b.get("sorot", {}) else ringkas_teks(b, b[k])
                    for k in ("ko", "cp", "ks")}
             if b["no"] in (25, 43) and b.get("tabel"):
                 data_uji = b["tabel"]
@@ -137,9 +143,9 @@ def buat_pdf(order, data, masalah, waktu=None):
                            ("BACKGROUND", (4, i - 1), (5, i), colors.white)]
                 sel["cp"] = sel["ks"] = ""
                 data_uji = None
-            rows.append([p(b["no"]), p(b["poin"]), tanda(b["status"]), sel["ko"], sel["cp"], sel["ks"],
+            rows.append([p(b["no"]), p(b["poin"]), tanda(rupa(b)), sel["ko"], sel["cp"], sel["ks"],
                          p(b["catatan"])])
-        lembar = [judul, tabel(rows, (8, 27, 10, 45, 62, 62, 53), [b["status"] for b in baris], gabung)]
+        lembar = [judul, tabel(rows, (8, 27, 10, 45, 62, 62, 53), [rupa(b) for b in baris], gabung)]
         # satu sub order = satu lembar (diperkecil bila isinya banyak)
         isi.append(KeepInFrame(272 * mm, 196 * mm, lembar, mode="shrink"))
 
@@ -167,7 +173,9 @@ def pdf_rekap(judul, orders, ringkasan=()):
     for _, subs in orders:
         for sub, waktu, temuan in subs:
             rows += [[p(sub), p(waktu_lengkap(waktu)), p(f"{t['no']}. {t['poin']}"),
-                      p({"BEDA": "Tidak cocok", "CEK": "Ragu-ragu"}[t["status"]]), p(t["catatan"])] for t in temuan]
+                      Paragraph({"BEDA": '<font color="#c62828">Tidak cocok</font>',
+                                 "LAIN": '<font color="#e8710a">Tidak cocok</font>',
+                                 "CEK": "Ragu-ragu"}[rupa(t)], kecil), p(t["catatan"])] for t in temuan]
     if len(rows) == 1:
         isi.append(p("Tidak ada temuan."))
     else:

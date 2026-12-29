@@ -32,6 +32,67 @@ def _no(s):
     return angka(str(s))
 
 
+def _potongan(hal):
+    """Potongan tulisan menurut urutan asli PDF. Isian yang meluber ke sel tetangga tetap utuh,
+    tidak tercampur huruf sel itu. Hasil: [(halaman, atas, x0, x1, teks)]."""
+    hasil = []
+    for n, h in enumerate(hal):
+        buf, lalu = "", None
+        for c in h.chars + [None]:
+            sambung = c and lalu and abs(c["top"] - lalu["top"]) < 1.5 and -1.5 < c["x0"] - lalu["x1"] < 2.5
+            if not sambung:
+                if buf.strip():
+                    hasil.append((n, awal["top"], awal["x0"], lalu["x1"], rapi(buf)))
+                buf, awal = "", c
+            if c:
+                buf, lalu = buf + c["text"], c
+    return hasil
+
+
+LABEL = re.compile(r"(?i)^(AT Standar|Standar|Metode|Referensi|Merek|No\. Seri|Lokasi|Ketelusuran|Waktu|Tanggal|"
+                   r"Massa|Kelas|Bahan|Thermohygro)\b")
+
+
+def _isian(potongan, label):
+    """Isi di kanan label pada baris yang sama; None bila label tidak ditemukan, "" bila kosong."""
+    for n, atas, x0, x1, t in potongan:
+        m = re.match(label, t)
+        if not m:
+            continue
+        sisa = t[m.end():].strip(" :")
+        if sisa:
+            return sisa
+        kanan = sorted((p for p in potongan if p[0] == n and abs(p[1] - atas) < 4 and x0 + 5 < p[2] < x1 + 130),
+                       key=lambda p: p[2])
+        if kanan and not LABEL.match(kanan[0][4]):
+            return kanan[0][4]
+        # isian panjang yang rata tengah: mulai di kiri label dan menimpanya
+        timpa = [p[4] for p in potongan if p[0] == n and abs(p[1] - atas) < 4 and p[2] <= x0 + 5 < x1 < p[3]
+                 and p[4] != t and not LABEL.match(p[4]) and not re.search(r"\d{4}$", p[4])]
+        return timpa[0] if timpa else ""
+    return None
+
+
+NAMA_BERGELAR = re.compile(r"(?:[A-Z][\w'.]*)(?: [A-Z][\w'.]*)*, ?(?:[SA]\.\w[\w.]*)(?:, ?M\.\w[\w.]*)?")
+
+
+def _petugas(potongan):
+    """(teknisi, penyelia) dari blok tanda tangan: nama bergelar di kiri/kanan kata "PENYELIA"."""
+    teknisi, penyelia = [], []
+    for n in sorted({p[0] for p in potongan}):
+        hal = [p for p in potongan if p[0] == n]
+        batas = next((p for p in hal if p[4].startswith("PENYELIA")), None)
+        if not batas:
+            continue
+        for p in sorted(hal, key=lambda p: (p[1], p[2])):
+            if p[1] > batas[1] - 40:
+                for nama in NAMA_BERGELAR.findall(p[4]):
+                    daftar = teknisi if p[2] < batas[2] - 5 else penyelia
+                    if nama not in daftar:
+                        daftar.append(nama)
+    return teknisi, penyelia
+
+
 def _dasar(teks, **isi):
     data = {"kelas": "", "bahan": "", "koef": "", "model": "-", "seri": "-", "standar": "",
             "standar_id": [], "metode": "", "telusur": "", "teknisi": [], "penyelia": "",
@@ -734,7 +795,7 @@ def _terisi(jenis, hasil):
         isi += re.findall(r"(?m)^\d+(?:[.,]\d+)? ?\*? ?[A-Z]?(?: \d+[.,]\d+){6} (?:NEG|POS)\b", teks)
         baca_ = hasil.get("hasil", [])
     elif jenis == "bidur":
-        isi = re.findall(r"(?<![\d.,])\d{1,3} \d{4,5}\.\d+(?!\d)", teks)
+        isi = re.findall(r"(?<![\d.,])\d{1,4} \d{4,5}[.,]\d+(?!\d)", teks)
         baca_ = hasil.get("hasil", [])
     elif jenis == "timbangan":
         isi = re.findall(r"\d[.,]\d{7} [^\n]*?± ?[\d.,]+", teks)
@@ -773,6 +834,32 @@ def _terisi(jenis, hasil):
     return f"cerapan berisi {len(isi)} baris pengujian, yang terbaca {len(baca_)}"
 
 
+def _rapikan_isian(jenis, cp, potongan):
+    """Isian kepala anak timbangan dibaca lagi per potongan tulisan asli (tidak tercampur sel tetangga)."""
+    for kunci_, label, kosong in (("lokasi", r"Lokasi\b", ""), ("merek", r"Merek\b", "-"),
+                                  ("seri", r"No\. Seri\b", "-"), ("telusur", r"Ketelusuran\b", "")):
+        isi = _isian(potongan, label)
+        if isi is not None:
+            cp[kunci_] = isi or kosong
+    if jenis == "anak_timbangan":
+        isi = _isian(potongan, r"Tanggal Verifikas[i]?")
+        if isi:
+            cp["tanggal"] = isi
+    std = re.findall(r"([EF]\d|M\d|AT Daerah)\**[^()]{0,25}\(NS:\s*([^)]*)\)", " ".join(p[4] for p in potongan))
+    if std and not cp["standar_id"]:
+        kelas, daftar = std[-1]
+        nomor = [x.rpartition("NS:")[2].strip() for x in re.split(r"[,/]", daftar)]
+        nomor = [x for x in nomor if re.search(r"\d{3}", x)]
+        cp.update(standar=f"{kelas} (NS: {', '.join(nomor)})", standar_id=nomor,
+                  standar_kelas="" if kelas.startswith("AT") else kelas)
+    teknisi, penyelia = _petugas(potongan)
+    # bidur menulis dua teknisi bertumpuk; form lain hanya bila pembaca tabel tidak menemukan
+    if teknisi and (not any(cp["teknisi"]) or (jenis == "bidur" and len(teknisi) > len(cp["teknisi"]))):
+        cp["teknisi"] = teknisi
+    if penyelia and not cp["penyelia"]:
+        cp["penyelia"] = " / ".join(penyelia)
+
+
 def baca(pdf):
     hal = [_bersih(h) for h in pdf.pages]
     teks_hal = [h.extract_text() or "" for h in hal]
@@ -784,6 +871,8 @@ def baca(pdf):
             # data kepala diambil dari halaman pertama; hasil bisa tersebar di beberapa halaman
             hasil.update(fungsi(hal, tabel, teks), jenis=nama, versi=_versi(pdf))
             hasil["terlewat"] = _terisi(nama, hasil)
+            if nama in ("anak_timbangan", "bidur"):
+                _rapikan_isian(nama, hasil, _potongan(hal))
             break
     return hasil
 

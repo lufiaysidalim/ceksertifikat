@@ -335,6 +335,40 @@ def nomor_ganda(data, nomor, lama=None):
                     b["catatan"], f"nomor sertifikat sama dengan sub order {', '.join(sebut)}"])))
 
 
+def _sumber_lain(b):
+    """True bila kesalahan temuan merah ada di kartu order, cerapan, atau surat keterangan,
+    bukan di sertifikat (ditandai oranye)."""
+    no = b["no"]
+    if no >= 37 or no in (33, 34):
+        return True
+    kalimat = [x for x in b["catatan"].split("\n") if x]
+    if kalimat and all(re.search(r"cerapan|paraf", x) and "sertifikat" not in x for x in kalimat):
+        return True
+    ko, cp, ks = b["ko"], b["cp"], b["ks"]
+    if ks == "-":  # sertifikat tidak ikut dibandingkan
+        return True
+    if not ks or no in (2, 17, 21, 22, 23, 25, 26) or 28 <= no <= 32:
+        return False
+    lain = [v for v in (ko, cp) if v not in ("-", "")]
+    if no in (15, 16):
+        lengkap = _orang(ks)
+        dukung = [all(any(_panggilan(n, t) for t in lengkap) for n in _orang(v)) for v in lain]
+    else:
+        norm = {6: _nama, 11: lambda v: tuple(_nominal(x) for x in rapi(v).split(" / "))}.get(no, _huruf)
+        dukung = [norm(v) == norm(ks) for v in lain]
+    # sertifikat didukung sumber lain, dan ada sumber yang berbeda
+    return any(dukung) and not all(dukung)
+
+
+def tandai_asal(data):
+    """Temuan merah tetap dihitung sama; hanya penandanya yang dibedakan."""
+    for baris in data.values():
+        for b in baris:
+            b.pop("asal", None)
+            if b["status"] == BEDA and _sumber_lain(b):
+                b["asal"] = "lain"
+
+
 def periksa(sub, ko, cp, ks):
     """Periksa satu sub order. `cp` atau `ks` boleh None; kartu order wajib ada."""
     order, _, urut = sub.rpartition(".")
@@ -691,6 +725,8 @@ def _ejaan(ko, c, ks):
     pesan, sisi = [], {}
     for kunci_sisi, sumber, teks, lengkap in (("ks", "sertifikat", teks_ks, True),
                                               ("cp", "cerapan", c.get("teks", ""), False)):
+        # dua sel cerapan yang menempel saat dibaca, bukan salah ketik
+        teks = re.sub(r"(Ketelusuran)(?=SI\b)|(repeatability)(?=at\b)", r"\g<0> ", teks, flags=re.I)
         baku = [(k, ejaan.TIDAK_BAKU[k]) for k in sorted(ejaan.kata_dari(teks) & set(ejaan.TIDAK_BAKU))]
         lain = [x for x in ejaan.periksa(teks, boleh | set(ejaan.TIDAK_BAKU), lengkap)]
         sisi[kunci_sisi] = ", ".join(k for k, _ in baku + lain)
