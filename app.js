@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.060";
+const VERSI = "b0.061";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 // temuan merah yang salahnya di kartu order, cerapan, atau surat keterangan diberi tanda oranye
@@ -183,7 +183,7 @@ const JUDUL = { "kartu order": "Analisa Data Kartu Order", cerapan: "Analisa Dat
 function tampilTahap(r) {
   let hitung = "";
   if (r.tahap === "validasi ulang") hitung = r.dari
-    ? `${r.ke} dari ${r.dari} dokumen · sub order ${r.sub}`
+    ? `${r.ke} dari ${r.dari} dokumen · ${r.sub}`
     : "Tidak ada temuan merah yang perlu divalidasi ulang";
   else if (r.tahap === "validasi") hitung = `${r.ke} dari ${r.dari} sub order · ${r.sub}`;
   else if (r.tahap === "kartu order") hitung = `order ${r.sub}`;
