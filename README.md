@@ -75,6 +75,7 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.052: anak timbangan (keping bernominal sama, bahan, model/tipe), thermohygro dan termometer gelas lebih terbaca; nama disingkat dan merek beda spasi; tombol Ubah hanya di tabel temuan; menu menggulir ke atas.
 - v b0.053: satuan dikonversi (20 L = 20000 mL), BPSUML, nama petugas bergelar, nama Timbangan di kartu order, surat keterangan di kotak sertifikat, pembacaan cerapan dan paraf diperbaiki.
 - v b0.054: nama alat berkapasitas, seri tergabung dengan model, rentang nominal, jenis tanda hubung, beda tanda baca pemilik/alamat, pemisah pemilik dan alamat.
+- v b0.059: mass comparator dengan muatan berbintang; anak timbangan ver 26.07.21; popup validasi ulang hanya hitungan dokumen.
 - v b0.058: temuan merah dibaca ulang dari PDF asli (cerapan dan sertifikat) sebelum dilaporkan; hitungan dokumen/sub order terlihat di tiap tahap.
 - v b0.057: hitungan baris terisi vs terbaca juga untuk bourje, neraca, dan mass comparator.
 - v b0.056: nomor sertifikat ganda dicek juga terhadap Riwayat (nomor kosong diabaikan); nomor seri bidur yang hilang; hitungan baris cerapan terisi vs terbaca.

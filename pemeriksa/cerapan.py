@@ -66,14 +66,16 @@ def baca_anak_timbangan(hal, tabel, teks):
             kls = next((i for i, c in enumerate(isi) if re.fullmatch(r"[EFM]\d", c)), None)
             if kls and len(isi) > 8 and isi[-1] in ("PASS", "FAIL") and isi[kls + 1] in ("PASS", "FAIL"):
                 n = isi[0]
-                hasil.append({"nominal": _no(n), "bintang": "*" in n, "nilai": _no(isi[kls - 2]),
+                # MCt, BKD, Kelas; form lama tanpa BKD: ..., status (NEG), MCt, Kelas
+                mct = isi[kls - 2] if _no(isi[kls - 2]) is not None else isi[kls - 1]
+                hasil.append({"nominal": _no(n), "bintang": "*" in n, "nilai": _no(mct),
                               "kode": _cari(r"\d ?\*? ?([A-Z])$", n),
                               "u": _no(isi[-2]) / 1000, "k": isi[-3], "kelas": isi[kls]})
     if not petugas["TEKNISI"]:  # sebagian form: nama ada di baris di bawah judul kolom
         m = re.search(r"TEKNISI PENYELIA\s*\n(.+?) \d{2} \w+ \d{4} (.+?) \d{2} \w+ \d{4}", teks)
         if m:
             petugas = {"TEKNISI": [rapi(m[1])], "PENYELIA": [rapi(m[2])]}
-    standar = re.findall(r"([EF]\d|M\d)\s*\(NS:\s*([\d, ]+)\)", teks)
+    standar = re.findall(r"([EF]\d|M\d)\s*\(NS:\s*([\w.\-, ]*\d)\)", teks)
     std = f"{standar[-1][0]} (NS: {standar[-1][1]})" if standar else ""
     g = lambda label: sel.get(label.casefold(), "")
     # isian kosong: sel di kanannya adalah judul kolom lain, bukan isinya
@@ -83,10 +85,12 @@ def baca_anak_timbangan(hal, tabel, teks):
     return _dasar(
         teks, nama="Anak Timbangan", kelas=g("Kelas"), merek=isian("Merek"), seri=isian("No. Seri"),
         nominal=g("Massa Nominal"), bahan=g("Bahan"), tanggal=g("Tanggal Verifikasi"),
-        lokasi=g("Lokasi") or _cari(r"Lokasi (Lab.*?Regional I+)\b", teks),
+        lokasi=g("Lokasi") or _cari(r"Lokasi (Lab.*?Regional I+)\b", teks)
+        or _cari(r"Lokasi (.+?) Merek\b", teks),
         suhu=_cari(r"Suhu Ruangan.*?\( ?([\d.,]+ ?± ?[\d.,]+) ?\)", teks),
         lembap=_cari(r"Kelemba[pb]an.*?\( ?([\d.,]+ ?± ?[\d.,]+) ?\)", teks),
-        standar=std, standar_id=re.findall(r"\d{5,}", std), standar_kelas=standar[-1][0] if standar else "",
+        standar=std, standar_id=[x.strip() for x in standar[-1][1].split(",") if x.strip()] if standar else [],
+        standar_kelas=standar[-1][0] if standar else "",
         metode=metode, telusur=_cari(r"Ketelusuran (.*)", teks),
         teknisi=petugas["TEKNISI"], penyelia=" / ".join(petugas["PENYELIA"]),
         hasil=hasil, k={r["k"] for r in hasil}, jumlah_titik=len(hasil))
@@ -364,16 +368,16 @@ def baca_mass_comparator(hal, tabel, teks):
     ulang, eks = {}, {}
     for h in hal:
         t = h.extract_text()
-        muatan = re.findall(r"(?m)^L \(g\) ([\d. ]+)$", t)
+        muatan = re.findall(r"(?m)^L \(g\) ([\d.* ]+)$", t)
         sd = re.findall(r"Standar Deviasi \S+ (.*)", t)
         peka = re.findall(r"Sensitivitas Resiprokal (.*)", t)
         for m, s, p in zip(muatan, sd, peka):
             for x, y, z in zip(m.split(), s.split(), p.split()):
-                ulang[float(x)] = (y, z)
+                ulang[float(x.rstrip("*")), "*" * x.count("*")] = (y, z)
         e = re.search(r"(?m)^L (\d+) g[\s\S]*?u ?E ± ([\d.]+)", t)
         if e:
             eks[float(e[1])] = e[2]
-    petugas = re.search(r"(?m)^\d+/\d+/\d{4} (.*?) \d+/\d+/\d{4} (.*)$", teks)
+    petugas = re.search(r"(?m)^\d+/\d+/\d{4} (.*?) (?:\d+/\d+/\d{4}|\d{1,2} [A-Z][a-z]+\.? \d{4}) ?(.*)$", teks)
     std = _cari(r"AT Standar (.*?\))", teks)
     kap, baca = _cari(r"Kapasitas ([\d.]+ g)", teks), _cari(r"Daya Baca ([\d.]+ g)", teks)
     return _dasar(
@@ -395,16 +399,17 @@ def banding_mass_comparator(cp, ks):
         for b in t:
             isi = [rapi(c) for c in b]
             if len(isi) == 4 and re.match(r"\d", isi[0]):
-                lihat[angka(isi[0])] = isi
+                lihat[angka(isi[0].rstrip("* ")), "*" * isi[0].count("*")] = isi
                 m = re.search(r"± ?([\d,]+) Pada muatan: ?(\d+) g", isi[2])
                 if m:
                     u = cp["hasil"]["eks"].get(float(m[2]))
                     titik.append(("U", f"eksentrisitas {m[2]} g", _no(u) if u else None, m[1]))
-    for muatan, (sd, peka) in sorted(cp["hasil"]["ulang"].items()):
-        b = lihat.pop(muatan, [None] * 4)
-        titik += [("N", f"repeatability {muatan:g} g", _no(sd), b[1]),
-                  ("N", f"sensitivitas {muatan:g} g", _no(peka), b[3])]
-    titik += [("N", f"muatan {m:g} g hanya di sertifikat", None, b[1]) for m, b in lihat.items()]
+    urut = lambda x: (x[0][0], x[0][1])
+    for (m, bintang), (sd, peka) in sorted(cp["hasil"]["ulang"].items(), key=urut):
+        b = lihat.pop((m, bintang), [None] * 4)
+        titik += [("N", f"repeatability {m:g}{bintang} g", _no(sd), b[1]),
+                  ("N", f"sensitivitas {m:g}{bintang} g", _no(peka), b[3])]
+    titik += [("N", f"muatan {m:g}{bintang} g hanya di sertifikat", None, b[1]) for (m, bintang), b in lihat.items()]
     return titik
 
 
@@ -725,6 +730,8 @@ def _terisi(jenis, hasil):
     teks = hasil.get("teks", "")
     if jenis == "anak_timbangan":
         isi = re.findall(r"(?m)^\d+(?:[.,]\d+)? ?\*? ?[A-Z]? +\S*[A-Za-z]\S*(?: \d+[.,]\d+){4,}", teks)
+        # form lama tanpa kolom komparator: empat penimbangan, selisih, buoyancy, status
+        isi += re.findall(r"(?m)^\d+(?:[.,]\d+)? ?\*? ?[A-Z]?(?: \d+[.,]\d+){6} (?:NEG|POS)\b", teks)
         baca_ = hasil.get("hasil", [])
     elif jenis == "bidur":
         isi = re.findall(r"(?<![\d.,])\d{1,3} \d{4,5}\.\d+(?!\d)", teks)
