@@ -527,7 +527,7 @@ def baca_timbangan(hal, tabel, teks):
     # baris uji: muatan, penunjukan naik/turun, [imbuh naik/turun], kesalahan naik/turun, repeatability ... ± U95.
     # Desimal bisa titik atau koma; timbangan kelas I/II tidak memakai imbuh.
     pola = (r"(?<![\d.,])(\d+(?:[.,]\d+)?) ([\d.,]+) ([\d.,]+)(?: [\d.,]+ [\d.,]+)??"
-            r" (-?\d+[.,]\d{2,6}) (-?\d+[.,]\d{2,6}) \d[.,]\d{7} [^\n]*?± ?([\d.,]+)")
+            r" (-?\d+[.,]\d{1,6}) (-?\d+[.,]\d{1,6}) \d[.,]\d{7} [^\n]*?± ?([\d.,]+)")
     sebelum, _, sesudah = teks.partition("TARE I ")
     hasil = {"Weighing": _baris_uji_timbangan(pola, sebelum), "Tare": _baris_uji_timbangan(pola, sesudah)}
     bagian = teks.partition("EKSENTRISITAS")[2].partition("TARE WEIGHING")[0]

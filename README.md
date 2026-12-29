@@ -75,6 +75,7 @@ Riwayat tersimpan di browser perangkat itu saja. Jangan pernah mengunggah dokume
 - v b0.052: anak timbangan (keping bernominal sama, bahan, model/tipe), thermohygro dan termometer gelas lebih terbaca; nama disingkat dan merek beda spasi; tombol Ubah hanya di tabel temuan; menu menggulir ke atas.
 - v b0.053: satuan dikonversi (20 L = 20000 mL), BPSUML, nama petugas bergelar, nama Timbangan di kartu order, surat keterangan di kotak sertifikat, pembacaan cerapan dan paraf diperbaiki.
 - v b0.054: nama alat berkapasitas, seri tergabung dengan model, rentang nominal, jenis tanda hubung, beda tanda baca pemilik/alamat, pemisah pemilik dan alamat.
+- v b0.063: paraf kecil di bawah nama terbaca; tabel timbangan elektronik dengan kesalahan satu desimal (daya baca 1 g) terbaca.
 - v b0.062: lokasi dicek terhadap kode nomor pesanan (A/B/C); perbaikan baca teknisi/penyelia dan standar timbangan elektronik, kelas standar anak timbangan, tabel sertifikat anak timbangan berkode, muatan uji salah tulis, merek kartu order yang memuat model/seri.
 - v b0.061: popup validasi ulang cukup menampilkan nomor sub order.
 - v b0.060: temuan di kartu order/cerapan/surat keterangan bertanda oranye; isian cerapan anak timbangan yang meluber terbaca utuh; bidur berdesimal koma terbaca; cerapan anak timbangan ver 26.03.31; popup validasi ulang menyebut sub order; kolom nomor order tanpa saran isian.

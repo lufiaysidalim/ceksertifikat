@@ -104,7 +104,7 @@ def baca(pdf, penguji, penyelia):
         if not any(p for peran, _, p in posisi if peran == "penyelia"):
             continue
         # tiap coretan hanya milik nama terdekat
-        punya = set()
+        punya, milik = set(), []
         for c in _coretan(hal):
             dekat = []
             for i, (_, _, p) in enumerate(posisi):
@@ -115,6 +115,18 @@ def baca(pdf, penguji, penyelia):
                         dekat.append((dx + 3 * abs(c[1] + c[3] - p[1] - p[3]) / 2, i))
             if dekat:
                 punya.add(min(dekat)[1])
+                milik.append((c, min(dekat)[1]))
+
+        # paraf kecil di bawah nama bisa terhitung milik nama sebelahnya yang parafnya besar
+        for i, (_, _, p) in enumerate(posisi):
+            if not p or i in punya:
+                continue
+            for n, (c, j) in enumerate(milik):
+                if (_jarak(c, p) == (0, 0) and p[0] - 5 <= (c[0] + c[2]) / 2 <= p[2] + 15
+                        and sum(x == j for _, x in milik) > 1):
+                    milik[n] = (c, i)
+                    punya.add(i)
+                    break
 
         # tabel berkolom "Paraf": coretan di kolom itu pada baris nama, walau jauh dari nama
         kolom = [k for b in baris for k in b if k["text"] == "Paraf"]

@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.062";
+const VERSI = "b0.063";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 // temuan merah yang salahnya di kartu order, cerapan, atau surat keterangan diberi tanda oranye
