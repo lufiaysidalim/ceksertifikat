@@ -259,6 +259,10 @@ def _pisah_alamat(ks, alamat_ko):
 def _seri_tergabung(alat, ks):
     """Kartu order menulis "model/ seri" di satu isian sehingga nomor serinya terbaca "-"."""
     seri = _huruf(ks["seri"])
+    merek, _, sisa = alat.get("merek", "").partition("/")
+    if (alat["model"] in ("-", "") and alat["seri"] in ("-", "") and seri
+            and _huruf(sisa) == _huruf(ks["model"]) + seri):
+        return {**alat, "merek": merek.strip(), "model": ks["model"], "seri": ks["seri"]}
     if alat["seri"] not in ("-", "") or not seri or _huruf(alat["model"]) != _huruf(ks["model"]) + seri:
         return alat
     return {**alat, "model": ks["model"], "seri": ks["seri"]}
@@ -369,6 +373,12 @@ def tandai_asal(data):
                 b["asal"] = "lain"
 
 
+def _di_bsml(lokasi):
+    s = kunci(lokasi)
+    return bool(re.search(r"\bbsml\b|balai standardi[sz]asi metrologi legal", s)
+                or (s.startswith("lab") and not re.search(r"\b(uml|upt|dinas)\b", s)))
+
+
 def periksa(sub, ko, cp, ks):
     """Periksa satu sub order. `cp` atau `ks` boleh None; kartu order wajib ada."""
     order, _, urut = sub.rpartition(".")
@@ -438,11 +448,16 @@ def periksa(sub, ko, cp, ks):
     else:
         tambah(_baris(7, NA))
     longgar = lambda v: re.sub(r"[\s\-/]", "", v).casefold()
+    gabung = _seri_tergabung(alat, ks)
+    asli_merek, alat = alat["merek"], {**alat, "merek": gabung["merek"]} if "/" in alat["merek"] else alat
     merek = _sama(8, alat["merek"], dcp("merek"), ks["merek"])
     if merek["status"] == BEDA and len({longgar(v) for v in (alat["merek"], dcp("merek"), ks["merek"]) if v is not None}) == 1:
         merek.update(status=CEK, catatan="Hanya beda spasi/tanda hubung.")
+    if alat["merek"] != asli_merek and merek["status"] == OK:
+        merek.update(status=CEK, ko=asli_merek, catatan=ULANG + "di kartu order model/tipe dan nomor seri tertulis di isian merek.")
     tambah(merek)
     anak = "anak timbangan" in _nama(alat["nama"])
+    alat = {**alat, "merek": asli_merek}
     asli, alat = alat, _seri_tergabung(alat, ks)
     for no, kol in ((9, "model"), (10, "seri")):
         dari_ko = alat[kol]
@@ -463,7 +478,9 @@ def periksa(sub, ko, cp, ks):
                                              "Cocokkan dengan wujud alat.")
         if no == 9:
             _cek_jenis(b, alat, [v for v in (dcp("model"), ks["model"]) if v is not None])
-        if asli is not alat and b["status"] == OK:
+        if asli is not alat and b["status"] == OK and asli["merek"] != alat["merek"]:
+            b.update(status=CEK, ko=asli[kol], catatan=f'{ULANG}di kartu order tertulis di isian merek.')
+        elif asli is not alat and b["status"] == OK:
             b.update(status=CEK, ko=asli[kol], catatan=f'{ULANG}di kartu order nomor seri tergabung dengan '
                      f'model/tipe ("{asli["model"]}").')
         tambah(b)
@@ -566,8 +583,19 @@ def periksa(sub, ko, cp, ks):
         status = OK if a == z and a else CEK if a and (a in z or z in a) else BEDA
         if status == OK and bool(re.search(r"\bii\b", kunci(c["lokasi"]))) != bool(re.search(r"\bii\b", kunci(ks["lokasi"]))):
             status = CEK
-        return _baris(18, status, cp=c["lokasi"], ks=ks["lokasi"],
-                      catatan="" if status == OK else "Penulisan lokasi tidak sama.")
+        cat = "" if status == OK else "Penulisan lokasi tidak sama."
+        # A = laboratorium BSML, B = di luar BSML, C = alat milik BSML diuji di BSML
+        kode = (ks["pesanan"] or ko["pesanan"])[:1].upper()
+        if kode in ("A", "B", "C"):
+            cp_bsml, ks_bsml, harus = _di_bsml(c["lokasi"]), _di_bsml(ks["lokasi"]), kode != "B"
+            arti = f"No. pesanan {kode} (pengujian di {'' if harus else 'luar '}BSML)"
+            if cp_bsml != ks_bsml:
+                status = BEDA
+                peran = "cerapan" if cp_bsml != harus else "sertifikat"
+                cat = f"{arti}, tetapi {peran} menulis lokasi {'di luar ' if harus else ''}BSML."
+            elif cp_bsml != harus and status != BEDA:
+                status, cat = CEK, f"{arti}, tetapi lokasi tertulis {'di luar ' if harus else 'di '}BSML."
+        return _baris(18, status, cp=c["lokasi"], ks=ks["lokasi"], catatan=cat)
     dari_cp(18, lokasi)
 
     for no, kol in ((19, "suhu"), (20, "lembap")):

@@ -157,9 +157,19 @@ def baca_anak_timbangan(hal, tabel, teks):
         hasil=hasil, k={r["k"] for r in hasil}, jumlah_titik=len(hasil))
 
 
+def _satukan_kolom(t):
+    """Judul kolom gabungan: isinya bisa bergeser ke sel kosong di sebelah judul."""
+    if None not in t[0]:
+        return t
+    awal = [i for i, c in enumerate(t[0]) if c is not None]
+    return [[t[0][i] for i in awal]] + [
+        [" ".join(c for c in baris[i:j] if c) for i, j in zip(awal, awal[1:] + [len(baris)])] for baris in t[1:]]
+
+
 def banding_anak_timbangan(cp, ks):
     baris_ks = {}  # (nominal, bintang) -> semua keping dengan nominal itu
     for t in ks["tabel"]:
+        t = _satukan_kolom(t)
         judul = [rapi(c) for c in t[0]]
         kolom = [(i, satuan_dari(c, "g")) for i, c in enumerate(judul) if "Nominal" in c]
         sebelum = lambda nama, i: max((j for j, x in enumerate(judul[:i]) if x == nama), default=None)
@@ -532,8 +542,9 @@ def baca_timbangan(hal, tabel, teks):
     hasil["Zero"], hasil["TareSet"] = _nol_tare(teks)
     ulang = teks.partition("REPEATABILITY")[2].partition("ACCURACY")[0]
     hasil["Repeat"] = _cari(r"(?m)^\d{3,}(?: \d{3,}(?:[.,]\d+)? -?[\d.,]+)? (0[.,]\d{1,6})(?= XXX|$)", ulang)
-    std = _cari(r"Standar AT (.*?\))", teks)
-    tek = re.search(r"TEKNISI PENYELIA[^\n]*\n(.+?) \d{1,2} \w+ \d{4} (.+?)(?: \d{1,2} \w+ \d{4})?[ ,]*(?:\n|$)", teks) \
+    std = _cari(r"Standar AT (.*?\)|[^\n]*?\d{6,}(?:, ?\d{6,})*)", teks)
+    tgl = r"(?:\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{1,2} \w+ \d{4})"
+    tek = re.search(rf"TEKNISI PENYELIA[^\n]*\n(.+?) {tgl} (.+?)(?: {tgl})?[ ,]*(?:\n|$)", teks) \
         or re.search(r"(?m)^(.+?) \d{2} \w+ \d{4} (.+?) \d{2} \w+ \d{4}[ ,]*$", teks)
     return _dasar(
         teks, nama="Timbangan Elektronik", merek=_cari(r"Merek (.*?) Imbuh", teks),
@@ -600,8 +611,16 @@ def banding_timbangan(cp, ks):
             b = next((x for x in sisa if angka(x[3]) is not None and abs(angka(x[3]) - g(muatan)) < 1e-9), None)
             if b:
                 sisa.remove(b)
-            b = b or [None] * 8
             judul = f"{label} {muatan} g"
+            if not b:
+                sama = lambda a, z: angka(a) is not None and _no(z) is not None and abs(angka(a) - g(z)) < 1e-9
+                lain = [x for x in sisa if sama(x[4], naik) and sama(x[5], turun)
+                        and not any(angka(x[3]) is not None and abs(angka(x[3]) - g(r[0])) < 1e-9 for r in h[nama])]
+                if len(lain) == 1:
+                    b = lain[0]
+                    sisa.remove(b)
+                    titik.append(("N", judul + " muatan uji", g(muatan), b[3]))
+            b = b or [None] * 8
             titik += [("N", judul + " naik", g(naik), b[4]), ("N", judul + " turun", g(turun), b[5]),
                       ("U", judul, g(u), b[6])]
         titik += [("N", f"{label} {x[3]} g hanya di sertifikat", None, x[4]) for x in sisa]
@@ -845,7 +864,7 @@ def _rapikan_isian(jenis, cp, potongan):
         isi = _isian(potongan, r"Tanggal Verifikas[i]?")
         if isi:
             cp["tanggal"] = isi
-    std = re.findall(r"([EF]\d|M\d|AT Daerah)\**[^()]{0,25}\(NS:\s*([^)]*)\)", " ".join(p[4] for p in potongan))
+    std = re.findall(r"([EF]\d|M\d|AT Daerah)\**(?:(?![EFM]\d)[^()]){0,25}\(NS:\s*([^)]*)\)", " ".join(p[4] for p in potongan))
     if std and not cp["standar_id"]:
         kelas, daftar = std[-1]
         nomor = [x.rpartition("NS:")[2].strip() for x in re.split(r"[,/]", daftar)]

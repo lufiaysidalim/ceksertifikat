@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.061";
+const VERSI = "b0.062";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 // temuan merah yang salahnya di kartu order, cerapan, atau surat keterangan diberi tanda oranye
@@ -722,7 +722,7 @@ const HALAMAN = {
       el("li", {}, "Temuan yang ternyata benar: centang lalu Sembunyikan (jadi abu-abu) atau Hapus (pindah ke Temuan yang dihapus, bisa dikembalikan atau dihapus permanen). Berlaku di semua menu."),
       el("li", {}, "Nama file harus memuat nomor sub order, contoh 26.001-01.01.pdf.")),
       el("p", {}, "Cetak KUHPV: satu halaman per sub order yang sudah diperiksa. Temuan yang disembunyikan atau dihapus tidak ikut."),
-      el("p", {}, "✅ sesuai, ❌ tidak cocok pada sertifikat (merah), ✖\uFE0E oranye tidak cocok pada kartu order / cerapan / surat keterangan, ⚠️ ragu-ragu (periksa manual), ➖ tidak berlaku, ☑️ sudah dicek manual. Dalam hitungan ❌, merah dan oranye dijumlahkan."),
+      el("p", {}, "✅ sesuai, ❌ tidak cocok pada sertifikat (merah), ✖\uFE0E oranye tidak cocok pada kartu order / cerapan / surat keterangan, ⚠️ ragu-ragu (periksa manual), ➖ tidak berlaku, ☑️ sudah dicek manual. Dalam hitungan ❌, merah dan oranye dijumlahkan. Nomor pesanan A = diuji di laboratorium BSML, B = di luar BSML, C = alat milik BSML diuji di BSML."),
       el("p", { class: "redup" }, "Paraf hanya diperiksa ada atau tidaknya. PDF hasil scan tidak bisa diperiksa. Dokumen diproses di perangkat ini dan tidak dikirim ke server.")];
   },
 };
