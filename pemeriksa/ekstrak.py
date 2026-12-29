@@ -109,6 +109,15 @@ def baca_cerapan(f):
         return hasil
 
 
+def baca_ulang(f, jenis):
+    """Pembacaan kedua untuk validasi ulang: teks menurut urutan asli PDF, tanpa tulisan tersembunyi."""
+    if hasattr(f, "seek"):
+        f.seek(0)
+    with _buka(f) as pdf:
+        hal = [cerapan._bersih(h) for h in pdf.pages] if jenis == "cp" else _Terlihat(pdf).pages
+        return "\n".join(h.extract_text(use_text_flow=True) or "" for h in hal)
+
+
 # ---------------------------------------------------------------- sertifikat
 def _di_kanan_atas(g, hal):
     """Logo KAN: gambar yang titik tengahnya di kanan atas halaman 1.

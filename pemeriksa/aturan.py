@@ -67,7 +67,8 @@ def _panggilan(pendek, lengkap):
     kata, i = lengkap.split(), 0
     for p in pendek.split():
         while i < len(kata):
-            if kata[i].startswith(p):
+            # kata utuh ("Arum" bukan "Arumi"); satu huruf berarti inisial
+            if kata[i] == p or (len(p) == 1 and kata[i].startswith(p)):
                 i += 1
                 break
             if i and len(p) <= len(kata) - i and all(kata[i + j][0] == h for j, h in enumerate(p)):
@@ -81,10 +82,16 @@ def _panggilan(pendek, lengkap):
 
 def _satu_orang(x, y):
     """Nama sama walau terpotong atau sebagian katanya disingkat ("Happy K Windu" = "Happy Kartika Windu")."""
-    if x.startswith(y) or y.startswith(x):
+    if x == y:
         return True
     a, b = x.split(), y.split()
-    return len(a) == len(b) and any(p == q and len(p) > 1 for p, q in zip(a, b)) and all(
+    # kata terakhir terpotong di sel cerapan ("Agung Dwi Yuli"), asal dua kata di depannya utuh
+    pendek, panjang = sorted((a, b), key=lambda n: len(" ".join(n)))
+    if (len(pendek) >= 3 and len(pendek) <= len(panjang) and pendek[:-1] == panjang[:len(pendek) - 1]
+            and len(pendek[-1]) >= 3 and panjang[len(pendek) - 1].startswith(pendek[-1])):
+        return True
+    # nama yang lebih pendek harus sama kata demi kata dengan awal nama yang lebih panjang
+    return any(p == q and len(p) > 1 for p, q in zip(a, b)) and all(
         p == q or (min(len(p), len(q)) == 1 and p[0] == q[0]) for p, q in zip(a, b))
 
 
@@ -96,6 +103,11 @@ def _orang_sama(a, b):
 def _lokasi(s):
     s = re.sub(r"\blab\b\.?", "laboratorium", kunci(s))
     return re.sub(r"\bkab\b\.?", "kabupaten", s)
+
+
+def _tulisan(s):
+    """Nominal seperti tertulis: hanya huruf besar/kecil, spasi, dan koma desimal yang disamakan."""
+    return kunci(s).replace(",", ".").replace(" ", "")
 
 
 def _nominal(s):
@@ -252,6 +264,77 @@ def _seri_tergabung(alat, ks):
     return {**alat, "model": ks["model"], "seri": ks["seri"]}
 
 
+ULANG = "Validasi ulang: "
+
+
+def _mirip(nilai):
+    """Petunjuk salah ketik: urutan tertukar (A109/A019) atau huruf mirip angka (O/0, I/1)."""
+    isi = {_huruf(v) for v in nilai}
+    if len(isi) != 2:
+        return ""
+    a, b = isi
+    if len(a) >= 3 and sorted(a) == sorted(b):
+        return "Urutan angka/huruf tertukar, periksa salah ketik."
+    if a.translate(SERUPA) == b.translate(SERUPA):
+        return "Huruf dan angka yang mirip (O/0, I/1) tertukar."
+    return ""
+
+
+SERUPA = str.maketrans("oil", "011")
+
+
+def validasi_ulang(baris, cp, ulang=None):
+    """Temuan yang belum cocok dicek sekali lagi, termasuk ke tulisan di lembar cerapan.
+    Yang ternyata cocok menjadi kuning, bukan hijau, agar tetap dilihat.
+    `ulang`: {"cp": teks, "ks": teks} hasil pembacaan kedua lembar aslinya."""
+    ulang = ulang or {}
+    lembar = _huruf((cp.get("teks", "") if cp else "") + "\n" + ulang.get("cp", ""))
+    sertifikat = _huruf(ulang.get("ks", ""))
+    for b in baris:
+        no, nilai = b["no"], [b[k] for k in ("ko", "cp", "ks") if b[k] != "-"]
+        if b["status"] != BEDA or len(nilai) < 2:
+            continue
+        if no in (3, 4, 5, 8, 9, 10) and len({_huruf(v) for v in nilai}) == 1:
+            b.update(status=CEK, catatan=ULANG + "hanya beda titik, koma, tanda hubung, atau spasi.")
+        elif no == 11 and len({tuple(_nominal(x) for x in rapi(v).split(" / ")) for v in nilai}) == 1:
+            b.update(status=CEK, catatan=ULANG + "nilainya sama, hanya satuan atau penulisan rentang berbeda.")
+        elif no in (4, 5, 8, 9, 10) and _terpotong(b, lembar):
+            b.update(status=CEK, catatan=f'{ULANG}"{b["ks"]}" ada di lembar cerapan, hanya terbaca sebagian.')
+        elif no in (4, 5, 8, 9, 10) and _terpotong(dict(b, cp=b["ks"], ks=b["cp"]), sertifikat):
+            b.update(status=CEK, catatan=f'{ULANG}"{b["cp"]}" ada di sertifikat, hanya terbaca sebagian.')
+        elif no in (3, 9, 10) and _mirip(nilai):
+            b["catatan"] = f'{b["catatan"]} {_mirip(nilai)}'
+    return baris
+
+
+def _terpotong(b, lembar):
+    """Nilai cerapan hanya awal dari nilai sertifikat, padahal nilai utuhnya tertulis di lembar cerapan."""
+    cp, ks, ko = _huruf(b["cp"]), _huruf(b["ks"]), _huruf(b["ko"])
+    return bool(cp) and len(ks) >= 5 and cp != ks and ks.startswith(cp) and ko in ("", ks) and ks in lembar
+
+
+def _no_sert(v):
+    """Nomor sertifikat untuk dibandingkan; "" bila nomor urutnya belum diisi."""
+    m = re.match(r"0*(\d+)(/.+)", re.sub(r"\s", "", str(v or "")).upper())
+    return m[1] + m[2] if m else ""
+
+
+def nomor_ganda(data, nomor, lama=None):
+    """Dua sub order tidak boleh memakai nomor sertifikat yang sama, baik dalam satu proses
+    maupun dengan sub order lain di Riwayat (`lama`: {sub: nomor})."""
+    semua = {s: _no_sert(n) for s, n in {**(lama or {}), **nomor}.items()}
+    for sub, no_sert in nomor.items():
+        no_sert = _no_sert(no_sert)
+        lain = sorted(s for s, n in semua.items() if no_sert and n == no_sert and s != sub)
+        if not lain:
+            continue
+        sebut = [s if s in nomor else f"{s} (Riwayat)" for s in lain]
+        for b in data.get(sub, []):
+            if b["no"] == 28:
+                b.update(status=BEDA, catatan="; ".join(filter(None, [
+                    b["catatan"], f"nomor sertifikat sama dengan sub order {', '.join(sebut)}"])))
+
+
 def periksa(sub, ko, cp, ks):
     """Periksa satu sub order. `cp` atau `ks` boleh None; kartu order wajib ada."""
     order, _, urut = sub.rpartition(".")
@@ -326,7 +409,7 @@ def periksa(sub, ko, cp, ks):
         merek.update(status=CEK, catatan="Hanya beda spasi/tanda hubung.")
     tambah(merek)
     anak = "anak timbangan" in _nama(alat["nama"])
-    alat = _seri_tergabung(alat, ks)
+    asli, alat = alat, _seri_tergabung(alat, ks)
     for no, kol in ((9, "model"), (10, "seri")):
         dari_ko = alat[kol]
         b = _sama(no, dari_ko, dcp(kol), ks[kol], norm=lambda v: re.sub(r" ?/ ?", "/", re.sub(r"( ?/ ?-)+$", "", kunci(v))))
@@ -346,10 +429,13 @@ def periksa(sub, ko, cp, ks):
                                              "Cocokkan dengan wujud alat.")
         if no == 9:
             _cek_jenis(b, alat, [v for v in (dcp("model"), ks["model"]) if v is not None])
+        if asli is not alat and b["status"] == OK:
+            b.update(status=CEK, ko=asli[kol], catatan=f'{ULANG}di kartu order nomor seri tergabung dengan '
+                     f'model/tipe ("{asli["model"]}").')
         tambah(b)
 
     nom_ko = alat["nominal"]
-    bagian = lambda v: [_nominal(x).replace("°c", "c") for x in re.split(r" / ", rapi(v))]
+    bagian = lambda v: [_tulisan(x).replace("°c", "c") for x in re.split(r" / ", rapi(v))]
     if _nama(alat["nama"]) == "jangka sorong":  # "0 - 300 mm" = kapasitas 300 mm
         dasar = bagian
         bagian = lambda v: [re.sub(r"^0(mm)?[-–]", "", x) for x in dasar(v)]
@@ -377,11 +463,13 @@ def periksa(sub, ko, cp, ks):
         ok = n_cp == int(jml) == n_ks
         tambah(_baris(12, OK if ok else CEK, jml, str(n_cp or ""), str(n_ks or ""),
                       "" if ok else "Cek kelengkapan set."))
-    if c.get("seri_ganda"):
+    ganda, hilang = c.get("seri_ganda"), c.get("seri_hilang")
+    if ganda or hilang:
+        daftar = lambda x: ", ".join(map(str, x[:10])) + (f" (dan {len(x) - 10} lainnya)" if len(x) > 10 else "")
         b12 = hasil[-1]
         b12.update(status=CEK if b12["status"] == OK else b12["status"], catatan="\n".join(filter(None, [
-            b12["catatan"], "Nomor seri muncul lebih dari sekali: "
-            + ", ".join(map(str, c["seri_ganda"])) + "."])))
+            b12["catatan"], ganda and f"Nomor seri muncul lebih dari sekali: {daftar(ganda)}.",
+            hilang and f"Nomor seri dalam rentang yang tidak ada di cerapan: {daftar(hilang)}."])))
 
     bahan = c.get("bahan", "")
     if not ks["bahan"] and (not bahan or anak):  # sertifikat anak timbangan tidak mencantumkan bahan
@@ -408,7 +496,7 @@ def periksa(sub, ko, cp, ks):
                                             for n in _orang(alat["teknisi"])):
             return tak_terbaca(15, "teknisi", " / ".join(alat["teknisi"]), ks["teknisi"])
         ok = bool(c["teknisi"]) and _orang_sama(_orang(c["teknisi"]), _orang(ks["teknisi"]))
-        lengkap = _orang(c["teknisi"]) + _orang(ks["teknisi"])
+        lengkap = _orang(ks["teknisi"])  # sertifikat menjadi acuan
         ok = ok and all(any(_panggilan(n, t) for t in lengkap) for n in _orang(alat["teknisi"]))
         return _baris(15, OK if ok else BEDA, " / ".join(alat["teknisi"]),
                       " / ".join(c["teknisi"]), ks["teknisi"], "" if ok else "Nama teknisi tidak cocok.")
@@ -530,6 +618,10 @@ def periksa(sub, ko, cp, ks):
         salah = _kelas_berulang(b25["tabel"])
         if salah:
             b25.update(status=BEDA, catatan="\n".join(filter(None, [b25["catatan"], *salah])))
+    if ada_cp and c.get("terlewat"):
+        b25 = next(b for b in hasil if b["no"] == 25)
+        b25.update(status=CEK if b25["status"] == OK else b25["status"], catatan="\n".join(filter(None, [
+            b25["catatan"], f"Validasi ulang: {c['terlewat']}. Periksa baris yang belum terbaca."])))
 
     def faktor_k():
         ok = ks["k"] == "2" and c["k"] <= {"2"}

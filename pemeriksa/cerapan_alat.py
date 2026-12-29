@@ -131,7 +131,8 @@ def baca_bourje(hal, tabel, teks):
                     u = kecil[-1]
                 bagian = "Diameter besar" if jenis == "Diameter" else ("Kedalaman" if i else "Diameter")
                 hasil[(bagian, m[1])] = panjang[-1]
-    cp.update(hasil=hasil, u=u, jumlah_titik=len({k for _, k in hasil}))
+    cp.update(hasil=hasil, u=u, jumlah_titik=len({k for _, k in hasil}),
+              baris_ok=len(re.findall(r"\bOK\b", _teks_alir(hal))), unit=int(ident[3]) if ident else 0)
     return cp
 
 
@@ -219,6 +220,11 @@ def baca_bidur(hal, tabel, teks):
     massa = angka(_cari(r"Massa Nominal (\d+) g", teks))
     u = _cari(r"± (\d+\.\d+)", teks)
     ganda = sorted({s for s, _ in hasil if sum(x == s for x, _ in hasil) > 1})
+    # "No. Seri 1-50": nomor dalam rentang yang tidak muncul di tabel
+    rentang = re.search(r"No\. Seri (\d+) ?- ?(\d+)", teks)
+    ada = {s for s, _ in hasil}
+    hilang = [n for n in range(int(rentang[1]), int(rentang[2]) + 1) if n not in ada] \
+        if rentang and ada else []
     teknisi = _cari(r"TEKNISI ?(.*?) PENYELIA", teks)
     penyelia = _cari(r"\d\d/\d\d/\d{4} (.*?) \d\d/\d\d/\d{4}", teks)
     if not (teknisi and penyelia):
@@ -238,7 +244,7 @@ def baca_bidur(hal, tabel, teks):
         metode=_cari(r"Metode (Kep.*)", teks) + " " + _cari(r"(OIML.*)", teks),
         telusur=_cari(r"Ketelusuran (.*)", teks),
         teknisi=[teknisi], penyelia=penyelia,
-        hasil=hasil, u=_no(u) if u else None, jumlah_titik=len(hasil), seri_ganda=ganda)
+        hasil=hasil, u=_no(u) if u else None, jumlah_titik=len(hasil), seri_ganda=ganda, seri_hilang=hilang)
 
 
 def banding_bidur(cp, ks):

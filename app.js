@@ -1,5 +1,5 @@
 "use strict";
-const VERSI = "b0.054";
+const VERSI = "b0.058";
 const $ = (s) => document.querySelector(s);
 const IKON = { OK: "✅", BEDA: "❌", CEK: "⚠️", NA: "➖", MANUAL: "☑️" };
 
@@ -173,12 +173,16 @@ function tutupMemuat() {
   tutupLapis();
 }
 
-const JUDUL = { "kartu order": "Membaca Kartu Order", cerapan: "Membaca Cerapan", sertifikat: "Membaca Sertifikat",
-  "surat keterangan": "Membaca Surat Keterangan", pemeriksaan: "Memeriksa Data", laporan: "Menyusun Laporan" };
+const JUDUL = { "kartu order": "Analisa Data Kartu Order", cerapan: "Analisa Data Cerapan",
+  sertifikat: "Analisa Data Sertifikat", "surat keterangan": "Analisa Data Surat Keterangan",
+  validasi: "Validasi Antar Data", "validasi ulang": "Validasi Ulang Data", laporan: "Membuat Dokumen Laporan" };
 
 function tampilTahap(r) {
   let hitung = "";
-  if (r.tahap === "pemeriksaan") hitung = `sub order ${r.sub} (${r.ke} dari ${r.dari})`;
+  if (r.tahap === "validasi ulang") hitung = r.dari
+    ? `${r.ke} dari ${r.dari} dokumen divalidasi ulang · ${r.apa} ${r.sub} (${r.merah} temuan merah)`
+    : "Tidak ada temuan merah yang perlu divalidasi ulang";
+  else if (r.tahap === "validasi") hitung = `${r.ke} dari ${r.dari} sub order · ${r.sub}`;
   else if (r.tahap === "kartu order") hitung = `order ${r.sub}`;
   else if (r.dari) hitung = `${r.ke} dari ${r.dari} ${r.tahap} · ${r.sub}`;
   bukaLapis(JUDUL[r.tahap] || r.pesan, hitung);
@@ -456,7 +460,15 @@ async function proses() {
     bukaLapis("Menerima file", `${berkas.length} file`);
     await panggil("mulai", argumen, berkas);
     let r = await panggil("maju");
-    while (!r.selesai) { tampilTahap(r); r = await panggil("maju"); }
+    let tahap = "";
+    while (!r.selesai) {
+      tampilTahap(r);
+      // tahap validasi sangat cepat: tahan sebentar supaya judulnya sempat terbaca
+      const jeda = r.tahap !== tahap ? 600 : r.tahap.startsWith("validasi") ? 250 : 0;
+      if (jeda) await new Promise((lanjut) => setTimeout(lanjut, jeda));
+      tahap = r.tahap;
+      r = await panggil("maju");
+    }
     hasilKode = r.kode;
     pesanHasil = r.peringatan;
   });

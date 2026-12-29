@@ -719,6 +719,53 @@ def _versi(pdf):
     return sorted(versi)
 
 
+def _terisi(jenis, hasil):
+    """Hitungan baris terisi, terpisah dari pembaca utama. Bila lebih banyak daripada yang terbaca,
+    ada baris (mis. baris tambahan di bagian bawah) yang tidak ikut diperiksa."""
+    teks = hasil.get("teks", "")
+    if jenis == "anak_timbangan":
+        isi = re.findall(r"(?m)^\d+(?:[.,]\d+)? ?\*? ?[A-Z]? +\S*[A-Za-z]\S*(?: \d+[.,]\d+){4,}", teks)
+        baca_ = hasil.get("hasil", [])
+    elif jenis == "bidur":
+        isi = re.findall(r"(?<![\d.,])\d{1,3} \d{4,5}\.\d+(?!\d)", teks)
+        baca_ = hasil.get("hasil", [])
+    elif jenis == "timbangan":
+        isi = re.findall(r"\d[.,]\d{7} [^\n]*?± ?[\d.,]+", teks)
+        baca_ = hasil.get("hasil", {}).get("Weighing", []) + hasil.get("hasil", {}).get("Tare", [])
+    elif jenis == "jangka_sorong":
+        isi = re.findall(r"\d+mm (?:\d+[.,]\d+ ){4}\d+[.,]\d+mm", teks)
+        baca_ = hasil.get("hasil", {})
+    elif jenis == "bourje":
+        baca_ = hasil.get("hasil", {})
+        unit, ada = hasil.get("unit", 0), len({k for _, k in baca_})
+        if ada < unit:
+            return f"cerapan menyebut {unit} unit, yang terbaca {ada} kapasitas"
+        isi = [1] * hasil.get("baris_ok", 0)  # satu "OK" untuk tiap titik yang diuji
+    elif jenis == "neraca":
+        baca_ = hasil.get("hasil", {})
+        skala = teks.partition("NILAI SKALA")[2].partition("KETIDAKTETAPAN")[0]
+        isi = re.findall(r"\d ?± ?\d", skala)
+        ada = [k for k, _ in baca_]
+        kurang = [n for n in ("Ketidaktetapan", "Perbandingan Lengan") if n not in ada]
+        if len(isi) <= ada.count("Nilai Skala") and kurang:
+            return f"bagian {' dan '.join(kurang)} tidak terbaca"
+        baca_ = [k for k in ada if k == "Nilai Skala"]
+    elif jenis == "mass_comparator":
+        # kolom muatan yang kosong berisi #DIV/0!
+        isi = [v for b in re.findall(r"(?m)^Standar Deviasi \S+ (.*)", teks)
+               for v in b.split() if re.fullmatch(r"\d+[.,]\d+", v)]
+        baca_ = hasil.get("hasil", {}).get("ulang", {})
+        eks = len(re.findall(r"u ?E ± ?\d", teks))
+        ada = len(hasil.get("hasil", {}).get("eks", {}))
+        if eks > ada:
+            return f"cerapan berisi {eks} uji eksentrisitas, yang terbaca {ada}"
+    else:
+        return ""
+    if len(isi) <= len(baca_):
+        return ""
+    return f"cerapan berisi {len(isi)} baris pengujian, yang terbaca {len(baca_)}"
+
+
 def baca(pdf):
     hal = [_bersih(h) for h in pdf.pages]
     teks_hal = [h.extract_text() or "" for h in hal]
@@ -729,6 +776,7 @@ def baca(pdf):
             tabel = [t for h in hal for t in h.extract_tables()] if nama in ("anak_timbangan", "stopwatch", "bourje") else []
             # data kepala diambil dari halaman pertama; hasil bisa tersebar di beberapa halaman
             hasil.update(fungsi(hal, tabel, teks), jenis=nama, versi=_versi(pdf))
+            hasil["terlewat"] = _terisi(nama, hasil)
             break
     return hasil
 

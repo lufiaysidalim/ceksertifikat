@@ -282,10 +282,12 @@ def periksa(sub, ko, daftar, cp=None):
         tertulis = " / ".join(x for x in (isi["kapasitas"], isi["daya"]) if x)
         if tertulis and not cp and a.get("nominal"):
             # alat batal tidak punya cerapan: cocokkan dengan kartu order
-            from .aturan import _nominal
-            sama = [_nominal(x) for x in tertulis.split(" / ")] == [_nominal(x) for x in a["nominal"].split(" / ")]
-            tambah(42, OK if sama else CEK, a["nominal"], ks=tertulis,
-                   catatan="" if sama else "berbeda dengan kartu order.")
+            from .aturan import _nominal, _tulisan, ULANG
+            bagi = lambda f, v: [f(x) for x in v.split(" / ")]
+            sama = bagi(_tulisan, tertulis) == bagi(_tulisan, a["nominal"])
+            setara = bagi(_nominal, tertulis) == bagi(_nominal, a["nominal"])
+            tambah(42, OK if sama else CEK, a["nominal"], ks=tertulis, catatan="" if sama else
+                   ULANG + "nilainya sama, hanya satuannya berbeda." if setara else "berbeda dengan kartu order.")
         elif tertulis:
             baris_cp = [b for b in cp_teks.splitlines()
                         if re.search(r"(?i)kap\b|kapasitas|kap\.|volume nominal|vol\. nominal|skala terkecil|daya baca|^0\.\d", b)]
